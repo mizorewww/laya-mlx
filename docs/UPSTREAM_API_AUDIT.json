@@ -1,5 +1,5 @@
 {
-  "upstream_revision": "8f445c623453f7514f30fe958a73878296aea9af",
+  "upstream_revision": "3ae0152e3646563e2002839979bc4f739fc1e607",
   "package": "laya_mlx",
   "scope": "public functions, explicitly defined public class methods, inherited Agent host methods and root __all__; annotations use native tensor types where needed",
   "rows": [
@@ -1253,11 +1253,6 @@
       "module": "lang.py",
       "callable": "is_english",
       "status": "signature_matches"
-    },
-    {
-      "module": "learn.py",
-      "status": "backend_specific_module",
-      "reason": "PyTorch training, execution backend, compiler, ONNX or vegaml implementation; native runtime retained"
     },
     {
       "module": "mcp/device.py",
