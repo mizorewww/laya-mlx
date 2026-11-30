@@ -3,6 +3,26 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.10.0 — 2026-11-30
+
+Follows upstream **v0.5.8** (`3ae0152e`). [Compatibility record](docs/UPSTREAM.md).
+
+- **Open-bind warning:** `laya-mlx-serve` logs a warning at startup when it listens on a
+  non-loopback address (including the default `0.0.0.0`) without a `LAYA_API_KEY`, since every
+  request is then accepted unauthenticated. The default bind is unchanged and the key's value is
+  never logged.
+- **Structured choices use JSON spelling:** boolean options in `const`, `enum` and `Literal` fields
+  are labeled `"true"`/`"false"` rather than `"True"`/`"False"`, matching the schema and upstream's
+  TypeScript port. Answers with Python-spelled labels no longer match those options.
+- **Off-option answers are omitted:** `answers_to_json` and `decide` drop a
+  choice answer that names none of the field's options (or has no `choice`), instead of returning
+  the raw label as a value the schema forbids. Its confidence and probabilities stay in the
+  `decide(..., return_details=True)` detail maps.
+- Upstream 0.5.7 removes `laya.Learner`, `laya.Escalator` and `laya.vllm_teacher`; this package
+  never exported them.
+- Validation: host, contract and native tests and the public API audit on the release source.
+  Real-checkpoint validation was not re-run.
+
 ## 0.9.2 — 2026-11-26
 
 Follows upstream **v0.5.5** (`8f445c62`). [Compatibility record](docs/UPSTREAM.md).
