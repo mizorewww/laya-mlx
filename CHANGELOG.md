@@ -3,6 +3,15 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.10.1 — 2026-12-01
+
+Follows upstream **v0.5.10** (`e799f059`). [Compatibility record](docs/UPSTREAM.md).
+
+- No change from upstream host behavior. Upstream v0.5.9 and v0.5.10 are documentation releases:
+  the README introduces vega and points to continuous learning at embedding.in; no code changes.
+- Validation: host, contract and native tests and the public API audit on the release source.
+  Real-checkpoint validation was not re-run.
+
 ## 0.10.0 — 2026-11-30
 
 Follows upstream **v0.5.8** (`3ae0152e`). [Compatibility record](docs/UPSTREAM.md).
