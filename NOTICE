@@ -37,6 +37,7 @@ commit 090c540ec4cd0e5c71d539d952f0250e97399fcb, v0.5.2,
 commit e150aa92a0d4059ac621875b39b620847cf1b88a, v0.5.3,
 commit abefd7d955008a59287b0fa8c5753cb323307693, v0.5.4,
 commit 60a6ce910b4a2edb2b77e00d8fddeb24349610c8, v0.5.5,
-commit 8f445c623453f7514f30fe958a73878296aea9af, and v0.5.8,
-commit 3ae0152e3646563e2002839979bc4f739fc1e607 (Apache-2.0).
+commit 8f445c623453f7514f30fe958a73878296aea9af, v0.5.8,
+commit 3ae0152e3646563e2002839979bc4f739fc1e607, and v0.5.10,
+commit e799f059b37deb8ea58a9f3232d0047cbb8915a8 (Apache-2.0).
 See docs/UPSTREAM.md for source mapping and native backend boundaries.
