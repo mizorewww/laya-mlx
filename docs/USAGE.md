@@ -312,8 +312,8 @@ weights, so FP32 raises arithmetic precision, not weight precision.
 ## Upstream compatibility
 
 Host behavior (prompts, validation, routing, calibration, evaluation, HTTP/MCP and integrations)
-follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) v0.5.8
-(`3ae0152e3646563e2002839979bc4f739fc1e607`). The 352-entry public API audit has no
+follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) v0.5.10
+(`e799f059b37deb8ea58a9f3232d0047cbb8915a8`). The 352-entry public API audit has no
 unclassified differences ([audit](UPSTREAM_API_AUDIT.json)).
 
 Native boundaries:
