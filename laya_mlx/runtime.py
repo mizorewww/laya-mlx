@@ -1,4 +1,4 @@
-"""Host prediction methods ported from official Laya v0.5.10.
+"""Host prediction methods ported from official Laya v0.5.11.
 
 MLX adaptation is restricted to tensor execution and resource cleanup.
 """
@@ -1388,7 +1388,10 @@ class RuntimeMixin(HookRegistry):
         not clamped, they are refused with a `ValueError` naming the field, because an
         out-of-range binning value would move a confidence with nothing to fall back to.
         """
-        with open(path) as f:
+        # `utf-8-sig` and an explicit encoding for the same reason as the checkpoint config:
+        # a calibration file re-saved by a Windows editor carries a BOM and was refused as broken
+        # JSON, and the bare `open` left the encoding to the platform.
+        with open(path, encoding="utf-8-sig") as f:
             payload = json.load(f)
         apply_calibration_payload(self, payload)
 
@@ -1480,14 +1483,20 @@ class RuntimeMixin(HookRegistry):
         """Warm native forwards on upstream's synthetic shapes, without hooks.
 
         Return elapsed seconds. Tensor transport is native; the shape defaults,
-        token cap and fill values follow official Agent.warmup.
+        token cap and fill values follow official Agent.warmup: tokens are capped at
+        the agent's `max_len`, and markers at the `max_len - 2` positions a row that
+        wide has room for.
         Explicit calls propagate graph or compilation errors.
         """
         max_len = int(self.cfg.get("max_len", 512))
         fill = self.tok.cls_token_id or 0
         started = time.perf_counter()
         for rows, tokens, markers in self.WARMUP_SHAPES if shapes is None else shapes:
-            tokens = max(markers + 2, min(int(tokens), max_len))
+            # `max_len` is the ceiling, so it is applied last; `markers + 2` is a floor. The
+            # markers are narrowed to what the checkpoint can hold first, so the row is at
+            # least as wide as they need and never wider than `max_len`.
+            markers = max(1, min(int(markers), max_len - 2))
+            tokens = min(max(markers + 2, int(tokens)), max_len)
             batch = {
                 "input_ids": np.full((rows, tokens), fill, dtype=np.int64),
                 "attention_mask": np.ones((rows, tokens), dtype=np.int64),

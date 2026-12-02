@@ -221,7 +221,11 @@ class Agent(RuntimeMixin):
         )
         verify_digests(str(self.model_dir), expected_sha256)
         self.revision = snapshot_revision(str(self.model_dir))
-        self.cfg = json.loads((self.model_dir / "rl_agent_config.json").read_text())
+        # `utf-8-sig`: a config re-saved by a Windows editor starts with a UTF-8 BOM, which
+        # upstream now accepts; a file without a BOM reads identically.
+        self.cfg = json.loads(
+            (self.model_dir / "rl_agent_config.json").read_text(encoding="utf-8-sig")
+        )
         self.encoder_cfg = json.loads((self.model_dir / "encoder/config.json").read_text())
         if "encoder" not in self.cfg or "head_layers" not in self.cfg:
             raise ValueError("Laya config must specify encoder and head_layers")

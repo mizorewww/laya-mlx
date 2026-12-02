@@ -260,8 +260,8 @@ def clean_email_body(body: str, max_chars: int = 3000) -> str:
     text = (body or "").replace("\r\n", "\n").replace("\r", "\n").replace("\\n", "\n")
     # Bound regex work before the expensive patterns below: _DISCLAIMER uses
     # [^.]{0,60/80/100} alternations whose cost grows with input length, and only
-    # max_chars are ever returned. Truncate lines too so one MB-long line cannot
-    # dominate matching.
+    # max_chars are ever returned. The cut is on the whole body, not per line, so an
+    # MB-long line is bounded only by the body budget it shares with every other line.
     if len(text) > max_chars * 4:
         text = text[:max_chars * 4]  # fmt: skip
     lines = []
