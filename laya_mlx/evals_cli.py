@@ -397,10 +397,10 @@ def _load_report(path: str) -> Dict[str, Any]:
         with open(path, "r", encoding="utf-8-sig") as handle:
             document = json.load(handle)
     except (OSError, ValueError, RecursionError) as exc:
-        raise EvalError("cannot read report %r: %s" % (path, exc)) from exc
+        raise EvalError("cannot read report '%s': %s" % (path, exc)) from exc
     if not isinstance(document, dict):
         raise EvalError(
-            "cannot read report %r: expected a JSON object, found %s"
+            "cannot read report '%s': expected a JSON object, found %s"
             % (path, type(document).__name__)
         )
     return document
@@ -642,14 +642,14 @@ def _cmd_run(args) -> int:
             with open(args.json_out, "w", encoding="utf-8") as handle:
                 json.dump(report.to_json(), handle, ensure_ascii=False, indent=2, sort_keys=True)
         except OSError as exc:
-            raise EvalError("cannot write report %r: %s" % (args.json_out, exc)) from exc
+            raise EvalError("cannot write report '%s': %s" % (args.json_out, exc)) from exc
     if args.markdown_out:
         try:
             with open(args.markdown_out, "w", encoding="utf-8") as handle:
                 handle.write(report.to_markdown())
         except OSError as exc:
             raise EvalError(
-                "cannot write markdown report %r: %s" % (args.markdown_out, exc)
+                "cannot write markdown report '%s': %s" % (args.markdown_out, exc)
             ) from exc
 
     if failures:
@@ -730,7 +730,7 @@ def _cmd_agreement(args) -> int:
             with open(path, encoding="utf-8-sig") as handle:
                 runs.append(json.load(handle, object_pairs_hook=unique_object))
         except (OSError, ValueError, RecursionError) as exc:
-            raise EvalError("cannot read agreement run %r: %s" % (path, exc)) from exc
+            raise EvalError("cannot read agreement run '%s': %s" % (path, exc)) from exc
     report = evals.compare_agreement(
         *runs, bootstrap_samples=args.bootstrap_samples, seed=args.seed
     )
@@ -740,7 +740,9 @@ def _cmd_agreement(args) -> int:
             with open(args.json_out, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(encoded)
         except OSError as exc:
-            raise EvalError("cannot write agreement report %r: %s" % (args.json_out, exc)) from exc
+            raise EvalError(
+                "cannot write agreement report '%s': %s" % (args.json_out, exc)
+            ) from exc
     else:
         print(encoded, end="")
     return 0

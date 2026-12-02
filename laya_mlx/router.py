@@ -333,6 +333,24 @@ def _english_from_code(value: Any) -> Optional[bool]:
     return primary in _ENGLISH_SUBTAGS
 
 
+def _takes_kwarg(fn, name: str) -> bool:
+    """Whether `fn` can be given `name=` as a keyword, read from its signature.
+
+    The general form of `_takes_lang` below, which is this with `name="lang"`; everything that
+    docstring argues about the parameter kind and about a signature `inspect` cannot read applies
+    here unchanged, because this is the same body.
+    """
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except Exception:  # see `_takes_lang`: any failure to introspect means "unknown"
+        return True
+    return any(
+        (p.name == name and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY))
+        or p.kind is p.VAR_KEYWORD
+        for p in params
+    )
+
+
 def _takes_lang(fn) -> bool:
     """Whether `fn` can be given `lang=` as a keyword, read from its signature.
 
@@ -353,15 +371,7 @@ def _takes_lang(fn) -> bool:
       awkward to introspect. (A `__call__` object is not this case: `inspect` reads its `__call__`
       and it is handled like any other signature.)
     """
-    try:
-        params = inspect.signature(fn).parameters.values()
-    except Exception:  # see above: any failure to introspect means "unknown"
-        return True
-    return any(
-        (p.name == "lang" and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY))
-        or p.kind is p.VAR_KEYWORD
-        for p in params
-    )
+    return _takes_kwarg(fn, "lang")
 
 
 class _ScanLong:
@@ -1394,6 +1404,22 @@ class Router(HookRegistry):
         model_id = getattr(spec, "model_id", None)
         return model_id if isinstance(model_id, str) else VEGA_REPO
 
+    def _repo_for(self, key: str):
+        """The repo an explicit `model=`/`task=` decision for `key` reports.
+
+        `self.models` holds the encoder checkpoints, and vega is not one of them -- it is reached
+        through `_vega_spec` -- so `Router(vega=...).route(..., model="vega")` reported `repo=None`
+        while the automatic vega routes below report the reader `_vega_repo` names. A registered
+        checkpoint still wins, so a `register("vega", ...)` keeps reporting its own source.
+
+        `.get`, not `[]`: a concurrent `unregister` can remove the name between `resolve` and this
+        lookup, and the decision then reports no repo rather than raising.
+        """
+        spec = self.models.get(key)
+        if spec is None and key == VEGA_MODEL and getattr(self, "_vega_spec", None) is not None:
+            return self._vega_repo()
+        return _repo_str(spec)
+
     # ------------------------------------------------------------------ routing
     def route(
         self,
@@ -1487,13 +1513,13 @@ class Router(HookRegistry):
         which lets a language-identification model abstain. Pass one here, or set
         `Router(lang_guess=...)` to apply it to every request.
         """
-        # `.get`, not `[]`: a concurrent `unregister` can remove the name between `resolve` and this
-        # lookup, and the decision then reports no repo rather than raising.
+        # `_repo_for`, which reads vega's own spec for the vega lane and tolerates a concurrent
+        # `unregister` between `resolve` and the lookup; see there.
         if model is not None:
             key = self.resolve(model)
             return RouteDecision(
                 model=key,
-                repo=_repo_str(self.models.get(key)),
+                repo=self._repo_for(key),
                 reason="explicit model=%r" % model,
                 detection=None,
                 workflow=None,
@@ -1507,7 +1533,7 @@ class Router(HookRegistry):
             )
             return RouteDecision(
                 model=key,
-                repo=_repo_str(self.models.get(key)),
+                repo=self._repo_for(key),
                 reason="explicit task=%r" % task,
                 detection=None,
                 workflow=None,
@@ -1712,6 +1738,21 @@ class Router(HookRegistry):
         scan = _SCAN.get()
         if scan is not None:
             _SCAN.set(None)
+
+        def notify_error(exc):
+            ctx.error = exc
+            try:
+                dispatch(
+                    active,
+                    "on_error",
+                    ctx,
+                    raise_errors=raise_errors,
+                    lock=self._hooks_lock,
+                    timeout=timeout,
+                )
+            except BaseException as hook_exc:
+                exc.__context__ = hook_exc
+
         try:
             # Per-call hooks apply to the whole call, including on_route inside route().
             decision = self.route(
@@ -1781,17 +1822,22 @@ class Router(HookRegistry):
                                 **overrides,
                             )
                         else:
-                            try:
+                            # `lang` is passed only to a `system_one` whose signature takes it, the
+                            # way `_ScanLong.run` decides it for `predict_long`. This used to retry
+                            # on a `TypeError` whose text mentioned `lang`, and matching the text
+                            # cannot tell `system_one` refusing the keyword from an inner helper
+                            # deeper inside it refusing one: measured, an agent whose helper raised
+                            # `_inner() got an unexpected keyword argument 'lang'` was called twice
+                            # and reported the second call's error, and one that only reached the
+                            # helper when `lang` was set answered the retry with the caller's
+                            # language silently dropped. Nothing is caught now, so the agent's own
+                            # error is the caller's to see.
+                            if _takes_lang(agent.system_one):
                                 result = agent.system_one(
                                     ctx.states[0], ctx.questions, lang=effective_lang, **overrides
                                 )
-                            except TypeError as e:
-                                if "unexpected keyword argument 'lang'" in str(e):
-                                    result = agent.system_one(
-                                        ctx.states[0], ctx.questions, **overrides
-                                    )
-                                else:
-                                    raise
+                            else:
+                                result = agent.system_one(ctx.states[0], ctx.questions, **overrides)
                 finally:
                     _SKIP_DEFAULTS.reset(skip)
                 if scan is not None:
@@ -1809,38 +1855,38 @@ class Router(HookRegistry):
                     if isinstance(result, dict):
                         result.setdefault("routing", dict(decision))
         except BaseException as exc:
-            ctx.error = exc
-            try:
-                dispatch(
-                    active,
-                    "on_error",
-                    ctx,
-                    raise_errors=raise_errors,
-                    lock=self._hooks_lock,
-                    timeout=timeout,
-                )
-            except BaseException as hook_exc:
-                exc.__context__ = hook_exc
+            notify_error(exc)
             raise
         finally:
             ctx.elapsed_ms = (time.perf_counter() - ctx.started_at) * 1000.0
-            if ctx.results is not None:
-                ctx.usage = aggregate_usage(ctx.results)
-                apply_confidence_gate(ctx.results, mc)
             try:
-                dispatch(
-                    active,
-                    "on_predict_end",
-                    ctx,
-                    raise_errors=raise_errors,
-                    lock=self._hooks_lock,
-                    timeout=timeout,
-                )
-            except BaseException as hook_exc:
-                if ctx.error is not None:
-                    ctx.error.__context__ = hook_exc
-                else:
+                if ctx.results is not None:
+                    ctx.usage = aggregate_usage(ctx.results)
+                    apply_confidence_gate(ctx.results, mc)
+            except BaseException as exc:
+                if ctx.error is None:
+                    notify_error(exc)
                     raise
+                # A secondary result error must not replace the prediction failure.
+                if exc is not ctx.error:
+                    if exc.__context__ is ctx.error:
+                        exc.__context__ = None
+                    ctx.error.__context__ = exc
+            finally:
+                try:
+                    dispatch(
+                        active,
+                        "on_predict_end",
+                        ctx,
+                        raise_errors=raise_errors,
+                        lock=self._hooks_lock,
+                        timeout=timeout,
+                    )
+                except BaseException as hook_exc:
+                    if ctx.error is not None:
+                        ctx.error.__context__ = hook_exc
+                    else:
+                        raise
         return ctx.results[0]
 
     def predict_long(
@@ -2308,36 +2354,29 @@ class Router(HookRegistry):
                 for group in question_groups:
                     items = group["items"]
                     batch_kwargs = dict(group["overrides"])
-                    if group["lang"] is not None:
+                    # Each optional argument is passed only when on and only to a `predict_batch`
+                    # whose signature takes it -- agents attached via `attach()` may predate either
+                    # knob (#294) -- which is how `_ScanLong.run` decides it for `predict_long`.
+                    # This used to pass both and strip whichever one a `TypeError`'s text named,
+                    # and matching the text cannot tell `predict_batch` refusing the keyword from
+                    # an inner helper deeper inside it refusing one: measured, an agent whose
+                    # helper raised `_inner() got an unexpected keyword argument 'lang'` ran the
+                    # whole batch twice and reported the second run's error, and one that only
+                    # reached the helper when `lang` was set answered the retry with the requests'
+                    # language silently dropped. Nothing is caught now, so the agent's own error is
+                    # the caller's to see.
+                    if group["lang"] is not None and _takes_kwarg(agent.predict_batch, "lang"):
                         batch_kwargs["lang"] = group["lang"]
-                    if sort_by_length:
-                        # Passed only when on, as the token-budget overrides are: agents attached
-                        # via `attach()` may predate the knob (#294).
+                    if sort_by_length and _takes_kwarg(agent.predict_batch, "sort_by_length"):
                         batch_kwargs["sort_by_length"] = True
                     skip = _SKIP_DEFAULTS.set(True)
                     try:
-                        while True:
-                            try:
-                                batch_results = agent.predict_batch(
-                                    [ctx.states[0] for _, ctx in items],
-                                    group["questions"],
-                                    batch_size=batch_size,
-                                    **batch_kwargs,
-                                )
-                                break
-                            except TypeError as e:
-                                # An older agent may predate both optional arguments. Remove
-                                # only the one it refused, preserving any supported argument;
-                                # each removal bounds the retry to at most two extra calls.
-                                for kwarg in ("lang", "sort_by_length"):
-                                    if (
-                                        kwarg in batch_kwargs
-                                        and "unexpected keyword argument '%s'" % kwarg in str(e)
-                                    ):
-                                        batch_kwargs.pop(kwarg)
-                                        break
-                                else:
-                                    raise
+                        batch_results = agent.predict_batch(
+                            [ctx.states[0] for _, ctx in items],
+                            group["questions"],
+                            batch_size=batch_size,
+                            **batch_kwargs,
+                        )
                     finally:
                         _SKIP_DEFAULTS.reset(skip)
 

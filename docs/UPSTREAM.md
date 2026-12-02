@@ -1,7 +1,7 @@
 # Upstream compatibility
 
-Host behavior follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) **v0.5.10**
-(`e799f059b37deb8ea58a9f3232d0047cbb8915a8`). CI checks that commit out into `.upstream`, runs its
+Host behavior follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) **v0.5.11**
+(`36c02c423ed03d0f7dfd85e5d365bbb849360661`). CI checks that commit out into `.upstream`, runs its
 unchanged host suites against this package, and audits the public API against it. This page is
 the current record; what each release changed is in the [changelog](../CHANGELOG.md).
 
@@ -19,7 +19,7 @@ evaluation, CLI, HTTP, MCP and the framework integrations) is upstream's host co
 - `backend` and `dtype_for()` report MLX. `set_backend()` raises; TileLang `accelerate()` returns
   `False` (raises with `strict=True`).
 - `embed_fn_from_agent` validates `tok`/`model.encoder` before importing MLX and keeps native mean
-  pooling. Like [upstream's tokenizer call](https://github.com/NandhaKishorM/laya/blob/e799f059b37deb8ea58a9f3232d0047cbb8915a8/laya/shortlist.py#L271-L278),
+  pooling. Like [upstream's tokenizer call](https://github.com/NandhaKishorM/laya/blob/36c02c423ed03d0f7dfd85e5d365bbb849360661/laya/shortlist.py#L271-L278),
   it truncates through the tokenizer, preserving special tokens, on a private copy of it.
   The native keyword `bucket_by_length=True` groups similar lengths within `batch_size` and
   restores input order, reducing padding for long queries mixed with short labels. It defaults
@@ -55,10 +55,10 @@ media arguments raise `ValueError`, and `laya-mlx-serve` and `RemoteRouter` refu
 
 ## Deliberate divergences
 
-These fix defects that upstream v0.5.10 still has. Each keeps upstream's public API and is pinned
+These fix defects that upstream v0.5.11 still has. Each keeps upstream's public API and is pinned
 by its own regression tests.
 
-| Behavior | Upstream v0.5.10 | MLX | Tests |
+| Behavior | Upstream v0.5.11 | MLX | Tests |
 |---|---|---|---|
 | Long-text window tokens | Decodes and re-encodes each window, which can add tokens and truncate its tail | Window objects reuse their original tokens; plain strings returned by hooks are re-encoded. Attribution still follows upstream's text-equality check | `tests/test_window_embedding_integrity.py` |
 | Embedding cache invalidation | In-flight embeddings can repopulate a cleared cache | A generation counter prevents old calls from writing into the new cache | `tests/test_window_embedding_integrity.py` |
@@ -69,26 +69,36 @@ by its own regression tests.
 
 When an upstream release fixes one of these, adopt upstream's version and remove the row.
 
-## v0.5.8 → v0.5.10 file inventory
+## v0.5.10 → v0.5.11 file inventory
 
-`git diff v0.5.8 v0.5.10 -- laya tests` touches 1 file. Upstream v0.5.9 and v0.5.10 are
-documentation releases: the README introduces vega, the decision engine that keeps learning, and
-points to continuous learning at embedding.in above the install notes. No code changes.
+`git diff v0.5.10 v0.5.11 -- laya tests` touches 17 modules and 14 test suites. Upstream v0.5.11
+is a host release; the engine and decision-head math do not change.
 
 | Upstream file | Port | Scope |
 |---|---|---|
+| `laya/router.py` | `router.py` | `_takes_kwarg`: `Router.predict`/`predict_batch` pass `lang` and `sort_by_length` only to agents whose signature takes them, with no `TypeError` retry. Usage aggregation and confidence-gate failures run `on_error` and `on_predict_end` without replacing an earlier error. `_repo_for` reports the vega lane's reader for explicit `model=`/`task="vega"`. |
+| `laya/cli.py` | `router_cli.py` | `--image`/`--audio`/`--video` count as answering modes for `--explain` and `--min-confidence`. |
+| `laya/structured.py` | `structured.py` | RFC 6901 `$ref` unescaping, duplicate-label check before the boolean collapse, union arrays of schemas only, and omission of valueless or out-of-range noul/score answers. |
+| `laya/integrations/langchain.py` | `integrations/langchain.py` | `LayaDecision(lang=, min_confidence=)`. |
+| `laya/agent.py` | `runtime.py`, `agent.py` | `warmup` marker/token ceiling and BOM-tolerant `load_calibration` in `runtime.py`; BOM-tolerant `rl_agent_config.json` in `agent.py`. `load()`'s new ONNX, vega and compile-option checks guard engines this package refuses already (`onnx_path`, `backend="onnx"` and `vegaml=` raise `ValueError` here), so they are not ported. |
+| `laya/_eval_policy.py`, `laya/evals_cli.py` | same | Paths quoted as `'path'` in error messages. |
+| `laya/email.py`, `laya/lang.py`, `laya/serve.py`, `laya/integrations/_errors.py`, `laya/integrations/agno.py` | same | Comments and docstrings. |
+| `laya/backends/__init__.py`, `laya/onnx_agent.py`, `laya/vega.py`, `laya/video.py` | — | PyTorch, ONNX and vegaml engines, not shipped. |
 | `laya/__init__.py` | — | Version bump only. |
 
-No host behavior this package mirrors changes, so there is no `tests/test_upstream_0510.py`.
-Upstream's other changes (README, the Nix package and `pyproject.toml` version) are outside this
-package.
+`tests/test_upstream_0511.py` pins the ported boundaries without MLX and runs in the Linux host job.
+Upstream's changed `test_cli`, `test_confidence`, `test_evals`, `test_hooks_api`, `test_langchain`,
+`test_router`, `test_router_vega` and `test_structured` run unchanged in the host suites; its
+changed `test_compile`, `test_download`, `test_temperature_loading`, `test_tokenizer_cache`,
+`test_vega` and `test_verify_checkpoints` exercise Torch, ONNX, vegaml or the `verify/` tooling
+and are not run. No deliberate divergence is added or removed.
 
 ## How upstream assertions run
 
 `tests/test_official_host.py` runs 34 pinned upstream suites through
 `scripts/run_official_test.py`, which rewrites the `laya` namespace and mock targets and nothing
 else: assertions, expected values, public model names and timing thresholds are upstream's. This pin
-changes no upstream test suite.
+changes eight of these suites (see the inventory above); none needed a new exclusion.
 `tests/test_official_contract.py` adds AST equality for host methods, differential runs against
 upstream on identical inputs, and the native MCP suite.
 The AST checks normalize only the two token-preserving expressions in `_encode_state` and
@@ -123,7 +133,7 @@ same assertion failed against unmodified upstream on the same runner
 are unchanged here; CI runs host contracts in their own process first and, on failure, reruns the
 original upstream test for comparison.
 
-## Validation for 0.10.1
+## Validation for 0.11.0
 
 Automated port run (macOS arm64 runner, `LAYA_MLX_TEST_DEVICE=cpu`) on the release source:
 
@@ -132,19 +142,22 @@ Automated port run (macOS arm64 runner, `LAYA_MLX_TEST_DEVICE=cpu`) on the relea
 | `pytest -q tests/test_official_host.py tests/test_official_contract.py` | 77 passed |
 | `pytest -q tests/test_parallel_layout.py` | 11 passed |
 | `pytest -q tests/test_runtime.py` | 25 passed |
-| Remaining native and integration tests (including `tests/test_upstream_058.py`) | 342 passed, 1 skipped |
+| Remaining native and integration tests (including `tests/test_upstream_0511.py`) | 359 passed, 1 skipped |
 | `scripts/audit_public_api.py --package laya_mlx` | 352 surface entries, 0 unclassified differences |
 | `ruff check .`, `ruff format --check .`, `compileall` | Passed |
 | `python -m build` | Built wheel and sdist |
+
+The idle-window serve assertion described above failed in earlier runs on the same runner, before
+and after this port and against unmodified upstream, and passed in the recorded run.
 
 Real-checkpoint validation (`python -m benchmarks.validate --repeats 100`) and the wheel smoke
 test from a clean inference-only environment were not run for this release; they run locally on
 Apple silicon. The last real-checkpoint run was for 0.7.0 against the v0.4.34 reference: 63/63
 argmax agreement for all three checkpoints in FP32 and FP16, 100 stable calls each. The upstream
-engine has not changed since v0.4.34 (v0.5.10 changes documentation only), but 0.9.0 and 0.9.1 change native execution (pipelined
-single-sequence encoding, FP32 scoring on the CPU including sequential action heads, bounded long
-local attention for padded and batched inputs), which has not yet been validated against real
-checkpoints.
+engine has not changed since v0.4.34 (v0.5.11 changes host code only), but 0.9.0 and 0.9.1 change
+native execution (pipelined single-sequence encoding, FP32 scoring on the CPU including sequential
+action heads, bounded long local attention for padded and batched inputs), which has not yet been
+validated against real checkpoints. 0.11.0 changes `warmup` only for shapes whose tokens or markers exceed `max_len`.
 
 Performance and memory were not re-measured; [BENCHMARKS.md](../BENCHMARKS.md) describes the
 revisions it names. Remote CI runs the same suites on Linux (host only) and macOS 26.
@@ -155,10 +168,10 @@ revisions it names. Remote CI runs the same suites on Linux (host only) and macO
 uv venv .venv
 uv pip install --python .venv/bin/python -e '.[dev,serve,mcp,structured]'
 git clone https://github.com/NandhaKishorM/laya .upstream
-git -C .upstream checkout e799f059b37deb8ea58a9f3232d0047cbb8915a8
+git -C .upstream checkout 36c02c423ed03d0f7dfd85e5d365bbb849360661
 .venv/bin/pytest -q tests/test_official_host.py tests/test_upstream_0417.py tests/test_upstream_0434.py \
   tests/test_upstream_051.py tests/test_upstream_052.py tests/test_upstream_053.py \
-  tests/test_upstream_058.py
+  tests/test_upstream_058.py tests/test_upstream_0511.py
 .venv/bin/python scripts/audit_public_api.py --package laya_mlx
 ```
 
