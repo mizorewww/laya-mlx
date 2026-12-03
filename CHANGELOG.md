@@ -3,6 +3,17 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.11.1 — 2026-12-03
+
+Follows upstream **v0.5.12** (`a105ae3e`). [Compatibility record](docs/UPSTREAM.md).
+
+- No behavior changes. Upstream v0.5.12 adds one README line and a project URL naming
+  Embedding Space, the lab behind laya; its host code, engine and tests are unchanged.
+- The pinned upstream revision moves to v0.5.12 in CI, the public API audit, benchmarks and
+  documentation.
+- Validation: host, contract and native tests and the public API audit on the release source.
+  Real-checkpoint validation was not re-run.
+
 ## 0.11.0 — 2026-12-02
 
 Follows upstream **v0.5.11** (`36c02c42`). [Compatibility record](docs/UPSTREAM.md).

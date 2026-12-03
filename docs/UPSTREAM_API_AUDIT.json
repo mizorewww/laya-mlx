@@ -1,5 +1,5 @@
 {
-  "upstream_revision": "36c02c423ed03d0f7dfd85e5d365bbb849360661",
+  "upstream_revision": "a105ae3e720666d8b75907ce2e77576344829718",
   "package": "laya_mlx",
   "scope": "public functions, explicitly defined public class methods, inherited Agent host methods and root __all__; annotations use native tensor types where needed",
   "rows": [
