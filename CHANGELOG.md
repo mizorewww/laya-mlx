@@ -3,6 +3,38 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.11.0 — 2026-12-02
+
+Follows upstream **v0.5.11** (`36c02c42`). [Compatibility record](docs/UPSTREAM.md).
+
+- **Agent errors are no longer retried:** `Router.predict` and `Router.predict_batch` pass `lang`
+  (and `sort_by_length`) only to an agent whose `system_one` / `predict_batch` signature accepts
+  it, instead of retrying without it on any `TypeError` that mentions the keyword. An inner
+  helper's `TypeError` now reaches the caller after one call, and the language is never
+  silently dropped.
+- **Result-processing failures run the error hooks:** if usage aggregation or the confidence gate
+  fails after inference (for example a cached result with an invalid `usage`), `on_error` and
+  `on_predict_end` still run with that error, and an earlier prediction failure is not replaced.
+- **Explicit vega routes report a repo:** `route(..., model="vega")` and `task="vega"` report the
+  vega lane's reader as `repo`, as the automatic vega routes do, instead of `None`.
+- **Router CLI media modes:** in `laya-mlx-router`, `--image`, `--audio` and `--video` count as
+  answering modes, so `--min-confidence` is accepted beside them and `--explain` is refused
+  instead of ignored.
+- **Structured outputs:** `$ref` pointers with RFC 6901 escapes (`~1`, `~0`) resolve; duplicate
+  boolean `enum` values are refused before collapsing to a yes/no field; a `type` union that
+  is not an array of schemas is refused with its path; `answers_to_json` and `decide` omit a
+  boolean or integer field whose answer has no value, or whose level index is outside the field,
+  instead of returning `False`, the minimum or an out-of-range integer.
+- **LangChain:** `LayaDecision` accepts `lang` and `min_confidence` and forwards them to the
+  prediction.
+- **Native runtime:** `Agent.warmup(shapes=...)` caps markers at `max_len - 2` and never builds a
+  row wider than `max_len`. Checkpoint configs and `load_calibration` files saved with a UTF-8
+  byte-order mark load.
+- `laya-mlx-evals` messages quote file paths as `'path'` rather than with `repr`. Docstring updates
+  follow upstream.
+- Validation: host, contract and native tests and the public API audit on the release source.
+  Real-checkpoint validation was not re-run.
+
 ## 0.10.1 — 2026-12-01
 
 Follows upstream **v0.5.10** (`e799f059`). [Compatibility record](docs/UPSTREAM.md).
