@@ -1239,6 +1239,8 @@ class LayaDecision(RunnableSerializable):
     model: Optional[str] = None
     max_len: Optional[int] = None
     head_max_len: Optional[int] = None
+    lang: Optional[str] = None
+    min_confidence: Optional[float] = None
     task: Optional[str] = None
     lang_guess: Optional[Any] = None
     hooks: Optional[Any] = None
@@ -1262,6 +1264,8 @@ class LayaDecision(RunnableSerializable):
         model: Optional[str] = None,
         max_len: Optional[int] = None,
         head_max_len: Optional[int] = None,
+        lang: Optional[str] = None,
+        min_confidence: Optional[float] = None,
         task: Optional[str] = None,
         lang_guess: Optional[Any] = None,
         hooks: Optional[Any] = None,
@@ -1283,6 +1287,8 @@ class LayaDecision(RunnableSerializable):
                 model=model,
                 max_len=max_len,
                 head_max_len=head_max_len,
+                lang=lang,
+                min_confidence=min_confidence,
                 task=task,
                 lang_guess=lang_guess,
                 hooks=hooks,
@@ -1302,6 +1308,8 @@ class LayaDecision(RunnableSerializable):
             self.model = model
             self.max_len = max_len
             self.head_max_len = head_max_len
+            self.lang = lang
+            self.min_confidence = min_confidence
             self.task = task
             self.lang_guess = lang_guess
             self.hooks = hooks
@@ -1322,7 +1330,9 @@ class LayaDecision(RunnableSerializable):
             self.hooks_raise,
             self.hooks_timeout,
         )
-        overrides = _predict_kwargs(self.model, self.max_len, self.head_max_len)
+        overrides = _predict_kwargs(
+            self.model, self.max_len, self.head_max_len, self.lang, self.min_confidence
+        )
         router_kwargs = _router_kwargs(self.task, self.lang_guess)
         if self.base_url:
             _reject_remote_hooks(hook_kwargs, self.base_url)

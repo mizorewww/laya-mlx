@@ -55,7 +55,9 @@ env var                    meaning                                        defaul
                            admission slot (see below)
 ``LAYA_JEV_STRICT``        if set, serve the strict Jev wire contract: no   0
                            root `routing`, no per-answer `action` /
-                           `answer_confidence`, no `confidence` on noul
+                           `answer_confidence`, no abstention gate report
+                           (`abstention`, `abstention_threshold`,
+                           `low_confidence`), no `confidence` on noul
                            answers, and `usage` reduced to
                            `input_tokens` + `output_tokens`
 ``LAYA_TOURNAMENT_GROUP``  answer a choice with more options than this   0 (off)

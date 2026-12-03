@@ -34,7 +34,7 @@ def load_policy(path: str) -> Dict[str, Any]:
         with open(path, "r", encoding="utf-8") as handle:
             policy = json.load(handle)
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError) as exc:
-        raise evals.EvalError("invalid gate policy %r: %s" % (path, exc)) from exc
+        raise evals.EvalError("invalid gate policy '%s': %s" % (path, exc)) from exc
     if not isinstance(policy, dict) or set(policy) != {"version", "rules"}:
         raise evals.EvalError("gate policy needs exactly 'version' and 'rules'")
     if type(policy["version"]) is not int or policy["version"] != 1:
