@@ -3,6 +3,25 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.12.0 — 2026-12-08
+
+Follows upstream **v0.5.13** (`f6b464f3`). [Compatibility record](docs/UPSTREAM.md).
+
+- **Router CLI refuses `--batch` with media:** `laya-mlx-router --batch FILE` combined with
+  `--image`, `--audio` or `--video` now exits 2 with an error naming both, instead of silently
+  dropping the media flag (and skipping the `--min-confidence` routing refusal).
+- **`OptionStabilityHook` reads a single answer:** when an agent hands end hooks one answer dict
+  rather than a list (as upstream's `VegaAgent.predict` does, for example through a
+  `Router(vega=agent)` lane), the hook now attaches `reliability` and strips its probe answers
+  instead of skipping the result.
+- Upstream's other v0.5.13 changes are in `laya.vega` (bare yes/no questions in `fit`),
+  `laya.policy` (naming the trusted key that signed), its checkpoint verifier and its TypeScript
+  and Java ports, none of which this package ships.
+- The pinned upstream revision moves to v0.5.13 in CI, the public API audit, benchmarks and
+  documentation. New boundary regressions in `tests/test_upstream_0513.py`.
+- Validation: host, contract and native tests and the public API audit on the release source.
+  Real-checkpoint validation was not re-run.
+
 ## 0.11.1 — 2026-12-03
 
 Follows upstream **v0.5.12** (`a105ae3e`). [Compatibility record](docs/UPSTREAM.md).
