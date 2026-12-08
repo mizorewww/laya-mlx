@@ -1114,7 +1114,9 @@ class OptionStabilityHook(BaseHook):
         if not plan or not ctx.results:
             return
 
-        for res in ctx.results:
+        # VegaAgent.predict hands end hooks its one answer, not a list of them.
+        results = [ctx.results] if isinstance(ctx.results, dict) else ctx.results
+        for res in results:
             if not isinstance(res, dict):
                 continue
             answers = res.get("answers")

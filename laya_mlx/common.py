@@ -1,4 +1,4 @@
-"""Official Laya v0.5.12 host semantics; native MLX collation is in agent.py."""
+"""Official Laya v0.5.13 host semantics; native MLX collation is in agent.py."""
 
 from __future__ import annotations
 

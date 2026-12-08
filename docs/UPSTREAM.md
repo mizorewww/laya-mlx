@@ -1,7 +1,7 @@
 # Upstream compatibility
 
-Host behavior follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) **v0.5.12**
-(`a105ae3e720666d8b75907ce2e77576344829718`). CI checks that commit out into `.upstream`, runs its
+Host behavior follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) **v0.5.13**
+(`f6b464f360431181f65564fb7018865f37d8e8d6`). CI checks that commit out into `.upstream`, runs its
 unchanged host suites against this package, and audits the public API against it. This page is
 the current record; what each release changed is in the [changelog](../CHANGELOG.md).
 
@@ -19,7 +19,7 @@ evaluation, CLI, HTTP, MCP and the framework integrations) is upstream's host co
 - `backend` and `dtype_for()` report MLX. `set_backend()` raises; TileLang `accelerate()` returns
   `False` (raises with `strict=True`).
 - `embed_fn_from_agent` validates `tok`/`model.encoder` before importing MLX and keeps native mean
-  pooling. Like [upstream's tokenizer call](https://github.com/NandhaKishorM/laya/blob/a105ae3e720666d8b75907ce2e77576344829718/laya/shortlist.py#L271-L278),
+  pooling. Like [upstream's tokenizer call](https://github.com/NandhaKishorM/laya/blob/f6b464f360431181f65564fb7018865f37d8e8d6/laya/shortlist.py#L271-L278),
   it truncates through the tokenizer, preserving special tokens, on a private copy of it.
   The native keyword `bucket_by_length=True` groups similar lengths within `batch_size` and
   restores input order, reducing padding for long queries mixed with short labels. It defaults
@@ -55,10 +55,10 @@ media arguments raise `ValueError`, and `laya-mlx-serve` and `RemoteRouter` refu
 
 ## Deliberate divergences
 
-These fix defects that upstream v0.5.12 still has. Each keeps upstream's public API and is pinned
+These fix defects that upstream v0.5.13 still has. Each keeps upstream's public API and is pinned
 by its own regression tests.
 
-| Behavior | Upstream v0.5.12 | MLX | Tests |
+| Behavior | Upstream v0.5.13 | MLX | Tests |
 |---|---|---|---|
 | Long-text window tokens | Decodes and re-encodes each window, which can add tokens and truncate its tail | Window objects reuse their original tokens; plain strings returned by hooks are re-encoded. Attribution still follows upstream's text-equality check | `tests/test_window_embedding_integrity.py` |
 | Embedding cache invalidation | In-flight embeddings can repopulate a cleared cache | A generation counter prevents old calls from writing into the new cache | `tests/test_window_embedding_integrity.py` |
@@ -69,21 +69,27 @@ by its own regression tests.
 
 When an upstream release fixes one of these, adopt upstream's version and remove the row.
 
-## v0.5.11 → v0.5.12 file inventory
+## v0.5.12 → v0.5.13 file inventory
 
-`git diff v0.5.11 v0.5.12 -- laya tests` touches only `laya/__init__.py`, a version bump. Upstream
-v0.5.12 is a documentation and packaging release: one README line and a `[project.urls]` entry
-naming Embedding Space, the lab behind laya, plus the version in `pyproject.toml` and
-`nix/package.nix`. Neither the host code, the engine nor the decision-head math changes, and no
-upstream test suite changes.
+`git diff v0.5.12 v0.5.13 -- laya tests` changes the router CLI, `OptionStabilityHook`, and two
+modules this package refuses (`laya.policy`, `laya.vega`), plus their tests. The rest of the
+release is upstream's checkpoint verifier, its TypeScript and Java ports, CI and dependency
+bumps. The classic engine and decision-head math do not change.
 
 | Upstream file | Port | Scope |
 |---|---|---|
+| `laya/cli.py` | `laya_mlx/router_cli.py` | `--batch` combined with `--image`, `--audio` or `--video` exits 2 naming both instead of dropping the media flag. Merged as upstream wrote it. |
+| `laya/hooks.py` | `laya_mlx/hooks.py` | `OptionStabilityHook.on_predict_end` accepts a single answer dict (as `VegaAgent.predict` passes) as well as a list. Merged as upstream wrote it. |
+| `laya/policy.py` | — | `verify()` names a caller-trusted key by its id instead of "Embedding Space". `laya.policy` is refused here. |
+| `laya/vega.py` | — | `fit` counts the options of a bare `noul` question carried by its rows. vegaml engine; refused here. |
 | `laya/__init__.py` | — | Version bump only. |
-| `README.md`, `pyproject.toml`, `nix/package.nix` | — | Upstream's own README, project URLs and Nix package; not mirrored. |
+| `tests/test_cli.py` | `tests/test_official_host.py` | New batch-plus-media assertions run unchanged through the adapter. |
+| `tests/test_vega.py`, `tests/test_policy.py` | `tests/test_upstream_0513.py` | Not run (they need vegaml or `laya.policy`). The hook case is mirrored without vegaml; the CLI refusal is mirrored too. |
+| `verify/checkpoints.py`, `tests/test_verify_checkpoints.py` | — | Upstream's checkpoint manifest tool (`--record --revision`); not mirrored. |
+| `laya-ts/`, `laya-java/`, `README.md`, `pyproject.toml`, `nix/package.nix`, `.github/` | — | Other language ports, upstream's own README, packaging and CI; not mirrored. |
 
-No host code is ported and no deliberate divergence is added or removed. The v0.5.11 boundary
-regressions in `tests/test_upstream_0511.py` still run in the Linux host job.
+No deliberate divergence is added or removed. `tests/test_upstream_0513.py` runs in the Linux
+host job beside the earlier boundary regressions.
 
 ## How upstream assertions run
 
@@ -125,7 +131,7 @@ same assertion failed against unmodified upstream on the same runner
 are unchanged here; CI runs host contracts in their own process first and, on failure, reruns the
 original upstream test for comparison.
 
-## Validation for 0.11.1
+## Validation for 0.12.0
 
 Automated port run (macOS arm64 runner, `LAYA_MLX_TEST_DEVICE=cpu`) on the release source:
 
@@ -134,7 +140,7 @@ Automated port run (macOS arm64 runner, `LAYA_MLX_TEST_DEVICE=cpu`) on the relea
 | `pytest -q tests/test_official_host.py tests/test_official_contract.py` | 77 passed |
 | `pytest -q tests/test_parallel_layout.py` | 11 passed |
 | `pytest -q tests/test_runtime.py` | 25 passed |
-| Remaining native and integration tests (including `tests/test_upstream_0511.py`) | 359 passed, 1 skipped |
+| Remaining native and integration tests (including `tests/test_upstream_0513.py`) | 369 passed, 1 skipped |
 | `scripts/audit_public_api.py --package laya_mlx` | 352 surface entries, 0 unclassified differences |
 | `ruff check .`, `ruff format --check .`, `compileall` | Passed |
 | `python -m build` | Built wheel and sdist |
@@ -146,11 +152,11 @@ Real-checkpoint validation (`python -m benchmarks.validate --repeats 100`) and t
 test from a clean inference-only environment were not run for this release; they run locally on
 Apple silicon. The last real-checkpoint run was for 0.7.0 against the v0.4.34 reference: 63/63
 argmax agreement for all three checkpoints in FP32 and FP16, 100 stable calls each. The upstream
-engine has not changed since v0.4.34 (v0.5.11 changes host code only; v0.5.12 changes no code), but 0.9.0 and 0.9.1 change
+engine has not changed since v0.4.34 (v0.5.11 and v0.5.13 change host code only; v0.5.12 changes no code), but 0.9.0 and 0.9.1 change
 native execution (pipelined single-sequence encoding, FP32 scoring on the CPU including sequential
 action heads, bounded long local attention for padded and batched inputs), which has not yet been
 validated against real checkpoints. 0.11.0 changes `warmup` only for shapes whose tokens or markers exceed `max_len`;
-0.11.1 changes no code.
+0.11.1 changes no code; 0.12.0 changes host code only.
 
 Performance and memory were not re-measured; [BENCHMARKS.md](../BENCHMARKS.md) describes the
 revisions it names. Remote CI runs the same suites on Linux (host only) and macOS 26.
@@ -161,10 +167,10 @@ revisions it names. Remote CI runs the same suites on Linux (host only) and macO
 uv venv .venv
 uv pip install --python .venv/bin/python -e '.[dev,serve,mcp,structured]'
 git clone https://github.com/NandhaKishorM/laya .upstream
-git -C .upstream checkout a105ae3e720666d8b75907ce2e77576344829718
+git -C .upstream checkout f6b464f360431181f65564fb7018865f37d8e8d6
 .venv/bin/pytest -q tests/test_official_host.py tests/test_upstream_0417.py tests/test_upstream_0434.py \
   tests/test_upstream_051.py tests/test_upstream_052.py tests/test_upstream_053.py \
-  tests/test_upstream_058.py tests/test_upstream_0511.py
+  tests/test_upstream_058.py tests/test_upstream_0511.py tests/test_upstream_0513.py
 .venv/bin/python scripts/audit_public_api.py --package laya_mlx
 ```
 
