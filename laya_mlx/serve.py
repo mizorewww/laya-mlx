@@ -24,12 +24,18 @@ env var                    meaning                                        defaul
 ``LAYA_PORT``              bind port                                      8000
 ``LAYA_DEVICE``            native device for every checkpoint              (auto)
 ``LAYA_PRELOAD``           build the checkpoints at startup, not lazily   1
-``LAYA_MODELS``            comma list to preload (english,multilingual,   (all)
-                           typed-decisions); empty = every checkpoint
+``LAYA_MODELS``            comma list to preload (english,multilingual,   (what
+                           typed-decisions,vega); empty = what routing    routing
+                           uses: every encoder checkpoint, or vega with   uses)
+                           LAYA_VEGA_DEFAULT=1
 ``LAYA_THREADS``           cap torch intra-op threads (CPU inference).    (torch
                            Keep <= physical cores; oversubscribing the     default)
                            logical/hyperthread count is a large regression.
 ``LAYA_AUTO_TASK``         auto-route to the typed-decisions checkpoint   0
+``LAYA_VEGA_DEFAULT``      1 sends all text to vega; 0 keeps all text     (unset)
+                           the encoders can read on them. Unset: the
+                           encoders, with vega for media, long states
+                           and the workflows its shipped heads win
 ``LAYA_DEFAULT_MODEL``     fallback checkpoint when a state carries no   (multilingual)
                            language evidence; aliases like ml work
 ``LAYA_MAX_LOADED``        checkpoints kept resident at once. Below what  2

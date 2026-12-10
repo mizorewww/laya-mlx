@@ -312,8 +312,8 @@ weights, so FP32 raises arithmetic precision, not weight precision.
 ## Upstream compatibility
 
 Host behavior (prompts, validation, routing, calibration, evaluation, HTTP/MCP and integrations)
-follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) v0.5.13
-(`f6b464f360431181f65564fb7018865f37d8e8d6`). The 352-entry public API audit has no
+follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) v0.6.0
+(`a3f64e75e727179cb1ea330ccc73d1ce7325c174`). The 364-entry public API audit has no
 unclassified differences ([audit](UPSTREAM_API_AUDIT.json)).
 
 Native boundaries:
@@ -323,9 +323,11 @@ Native boundaries:
   disable MLX compilation.
 - CUDA, PyTorch compile controls, ONNX execution and training are not provided.
 - The vegaml engine is not included: `Agent(vegaml=True)` and `load(vegaml=True)` raise. A Router
-  routes images, audio, video, states past `vega_over_tokens` and questions with fitted heads to a
-  vega lane only when given a built agent, for example
-  `Router(vega=laya.Agent(vegaml=True))` with official laya installed. Otherwise the lane is off.
+  routes images, audio, video, states past `vega_over_tokens`, questions with fitted heads and
+  the workflows `laya_mlx.fitted.sends_to_vega` names to a vega lane only when given a built
+  agent, for example `Router(vega=laya.Agent(vegaml=True))` with official laya installed;
+  `vega_default=True` (or `LAYA_VEGA_DEFAULT=1`) then sends all text there. Otherwise the lane
+  is off. `laya_mlx.fitted` ships upstream's catalogue and matching, not the head matrices.
 - Core ML's `compute_units` is not a Router option here.
 
 Deliberate divergences from upstream are listed with their tests in

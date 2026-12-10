@@ -21,8 +21,12 @@ Environment (same meaning as laya.serve where it exists):
                 `device` is the first entry of `loaded` (the least recently used), so
                 `checkpoint_devices` is the field that says where each one actually runs.
   LAYA_PRELOAD  "0" to build the checkpoints lazily instead of at startup (default on)
-  LAYA_MODELS   comma list to preload; MCP default is "english,multilingual" so
-                typed-decisions stays lazy (in laya.serve an empty value preloads all)
+  LAYA_MODELS   comma list to preload. Empty builds what routing uses:
+                "english,multilingual", so typed-decisions stays lazy (in laya.serve
+                that empty value preloads all); with LAYA_VEGA_DEFAULT=1, the vega lane
+  LAYA_VEGA_DEFAULT  "1" sends all text to vega, "0" keeps all text the encoders can
+                read on them (same as laya.serve). Unset, the encoders read text and
+                vega takes media, long states and the workflows its shipped heads win
   LAYA_THREADS  cap torch intra-op threads (CPU inference); keep <= physical cores
   LAYA_AUTO_TASK  "1" lets a request auto-route to the typed-decisions checkpoint
                   (same as laya.serve). It does not preload it: LAYA_MODELS still
@@ -145,6 +149,17 @@ def _models_from_env() -> list[str]:
     return names or list(_DEFAULT_MODELS)
 
 
+def _preload_names(router: Any) -> list[str] | None:
+    """What to build at startup: LAYA_MODELS when set. Left empty, what routing will use: the
+    vega lane when the Router sends all text there (`LAYA_VEGA_DEFAULT=1`; None lets
+    `Router.preload` name it), else english+multilingual as `_models_from_env` says."""
+    if os.environ.get("LAYA_MODELS", "").strip():
+        return _models_from_env()
+    if getattr(router, "vega_enabled", False) and getattr(router, "vega_default", False):
+        return None
+    return _models_from_env()
+
+
 def _remote_base_url() -> str | None:
     """``LAYA_BASE_URL``: a running laya-serve to answer from instead of loading checkpoints here.
 
@@ -209,7 +224,7 @@ def _ensure_router() -> Any:
                 **_default_model_option(),
             )
             if _env_bool("LAYA_PRELOAD", True):
-                router.preload(_models_from_env())
+                router.preload(_preload_names(router))
         except Exception as exc:
             raise ToolError("internal_error", f"router construction failed: {exc}") from exc
         _ROUTER = router

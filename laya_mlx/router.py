@@ -64,10 +64,12 @@ DEFAULT_MODELS = {
 }
 
 #: The lane for what the encoders cannot read: images, speech and video, states past the encoders'
-#: 8,192 tokens, and questions with fitted heads. Upstream serves it with vegaml's universal reader
-#: through `laya.Agent(vegaml=True)`. This distribution has no vegaml engine, so the lane serves
-#: requests only when the Router is given an already built official agent (`Router(vega=agent)`).
-#: Text the encoders can read keeps going to the encoders exactly as before.
+#: 8,192 tokens, questions with heads fitted on the resident vega agent, and the workflows whose
+#: shipped heads beat the encoders (`laya_mlx.fitted.sends_to_vega`). Upstream serves it with
+#: vegaml's universal reader through `laya.Agent(vegaml=True)`. This distribution has no vegaml
+#: engine, so the lane serves requests only when the Router is given an already built official
+#: agent (`Router(vega=agent)`). Other text goes to the encoders, unless the Router is built with
+#: `vega_default=True`.
 VEGA_MODEL = "vega"
 VEGA_REPO = "nandakishorm/vega-U"
 _NO_VEGA_ENGINE = (
@@ -669,6 +671,20 @@ class _InFlightBuild:
         self.error: Optional[BaseException] = None
 
 
+def _vega_default(value: Optional[bool]) -> Optional[bool]:
+    """`Router(vega_default=...)` as given, else `LAYA_VEGA_DEFAULT`, else None (the default).
+
+    Read the way `laya_mlx.serve` reads its other switches: unset or blank means the default, so a
+    `.env` line declared and left empty changes nothing; 0, false, no or off mean False, and any
+    other value means True."""
+    if value is not None:
+        return bool(value)
+    raw = os.environ.get("LAYA_VEGA_DEFAULT")
+    if raw is None or not raw.strip():
+        return None
+    return raw.strip().lower() not in ("0", "false", "no", "off")
+
+
 class Router(HookRegistry):
     """Lazily loads Laya checkpoints and sends each request to the right one.
 
@@ -842,6 +858,18 @@ class Router(HookRegistry):
         # A state estimated past this many tokens goes to vega, because no encoder checkpoint can
         # read it whole; 8,192 is `laya-multilingual` at `max_len=8192`, the most any encoder takes.
         vega_over_tokens: int = 8192,
+        # Where text goes. None, the default: to the encoders by language, with vega kept for
+        # media, long states, heads fitted on the vega agent, and the workflows whose shipped heads
+        # beat the encoders (`laya_mlx.fitted.sends_to_vega`). On short English decisions the
+        # English encoder matched vega with its shipped heads on held-out records and ran 5 to 10
+        # times faster on a CPU, which is why it is the default. True: all text to vega, single
+        # requests and batches alike, and the encoders answer only a request that names one with
+        # `model=` or `task=` (or matches a workflow under the opt-in `auto_task_detection`).
+        # False: all text the encoders can read stays on them, the shipped workflows included, as
+        # in laya 0.5. Left out, it is read from `LAYA_VEGA_DEFAULT` (unset or blank means None; 0,
+        # false, no or off mean False; anything else True), so a server, the CLI and the MCP
+        # server can switch without code. No effect when the Router has no vega lane.
+        vega_default: Optional[bool] = None,
         *,
         local_files_only=False,
     ):
@@ -914,6 +942,7 @@ class Router(HookRegistry):
         self._build_lock = threading.Lock()
         self._loading: Dict[str, _InFlightBuild] = {}
         self.vega_over_tokens = int(vega_over_tokens)
+        self.vega_default = _vega_default(vega_default)
         self._vega_spec: Any = None
         self._install_vega(vega)
         if preload:
@@ -952,6 +981,48 @@ class Router(HookRegistry):
         engine = getattr(agent, "vega", None)
         heads = getattr(engine, "heads", None)
         return set(heads) if isinstance(heads, dict) else set()
+
+    def _fitted_questions(self, questions: Optional[Dict[str, Any]]) -> set:
+        """The questions that send a call to this Router's vega lane because a head shipped in
+        `laya_mlx.fitted` answers them and their workflow is one where vega with its heads beat the
+        English encoder on held-out records (`laya_mlx.fitted.sends_to_vega`: tool-calling,
+        model-routing and ai-ops-triage in upstream 0.6.0). The other shipped heads answer once a
+        call is on vega for another reason, or with `vega_default=True`. None with
+        `vega_default=False`.
+
+        Matched on what each question asks, without loading anything. Only the default reader
+        carries those heads, so a lane built on another reader (`vega="4b"`, a Hub id, a local
+        dir) counts none; an attached agent answers for itself."""
+        if not questions or getattr(self, "_vega_spec", None) is None:
+            return set()
+        if getattr(self, "vega_default", None) is False:
+            return set()  # text the encoders can read stays on them, as asked
+        from . import fitted as _fitted
+
+        attached = getattr(self, "_agents", {}).get(VEGA_MODEL)
+        if attached is not None and hasattr(attached, "fitted_routes"):
+            try:
+                routes = attached.fitted_routes(questions)
+                shipped = set(_fitted.names())
+                return {
+                    q
+                    for q, hit in routes.items()
+                    if isinstance(hit, dict)
+                    and hit.get("policy") in shipped
+                    and _fitted.sends_to_vega(hit["policy"])
+                }
+            except Exception:  # an attached agent that cannot say routes nothing extra
+                return set()
+        if self._vega_spec is not True:
+            return set()
+        return set(_fitted.router_match(questions))
+
+    def _batch_allows_vega(self, questions: Optional[Dict[str, Any]]) -> bool:
+        """Whether `route_batch` lets a request reach the vega lane: with `vega_default` on, or when
+        the request asks a question of a workflow `laya_mlx.fitted.sends_to_vega`, so such a request
+        gets the same checkpoint batched as alone. Otherwise a batched request stays on the
+        encoders, a long state or a head fitted on the resident vega agent included, as before."""
+        return bool(getattr(self, "vega_default", False) or self._fitted_questions(questions))
 
     # ------------------------------------------------------------------ registry
     def resolve(self, name: Any) -> str:
@@ -1310,7 +1381,14 @@ class Router(HookRegistry):
         checkpoint resident, routing is effectively free -- which is what you want in a
         server or a demo. `max_loaded` is raised to fit both the requested checkpoints and
         all already-resident agents, so incremental preloading does not evict either.
+
+        Without `names`, every encoder checkpoint; with the vega lane on and `vega_default=True`,
+        what that routing will choose without being told: the vega lane (plus `typed-decisions`
+        under `auto_task_detection`), and an encoder named with `model=` loads on first use. The
+        vega lane otherwise loads on its first request, as a media request always did.
         """
+        if names is None and self.vega_enabled and getattr(self, "vega_default", False):
+            names = [VEGA_MODEL] + (["typed-decisions"] if self.auto_task_detection else [])
         if names is None:
             # Every checkpoint that has a source to build from; an `attach`ed agent registered
             # without one is resident already and would raise here once evicted.
@@ -1499,12 +1577,15 @@ class Router(HookRegistry):
         """Decide which checkpoint to use, without loading or running anything.
 
         Precedence: explicit `model` > explicit `task` > the vega lane (an image, a recording or a
-        clip; a question with a fitted head; a state past `vega_over_tokens`) > detected workflow
-        (opt-in) > explicit `lang` > `lang_guess` > detected script/language > default.
+        clip; a question with a head fitted on the resident vega agent, or of a workflow whose
+        shipped heads `laya_mlx.fitted.sends_to_vega`; a state past `vega_over_tokens`) > detected
+        workflow (opt-in) > every other text state when `vega_default` is on > explicit `lang` >
+        `lang_guess` > detected script/language > default.
 
         `media` names the kind of non-text input the caller passed ("image", "audio" or "video");
-        `allow_vega=False` keeps a decision on the encoders, which is what `predict_batch` does,
-        because a batch shares one forward pass on one checkpoint.
+        `allow_vega=False` keeps a decision on the encoders. `route_batch` passes it unless
+        `_batch_allows_vega` says otherwise, because a batch shares forward passes on one
+        checkpoint per group.
 
         `lang_guess` is an opt-in hint -- a language code or a callable taking the state --
         checked after an explicit `lang` and before the built-in detection. It only answers
@@ -1555,7 +1636,10 @@ class Router(HookRegistry):
                 workflow=None,
             )
         if vega_on:
-            fitted = sorted(q for q in (questions or {}) if q in self._vega_heads())
+            fitted = sorted(
+                set(q for q in (questions or {}) if q in self._vega_heads())
+                | self._fitted_questions(questions)
+            )
             if fitted:
                 return RouteDecision(
                     model=VEGA_MODEL,
@@ -1581,6 +1665,16 @@ class Router(HookRegistry):
                 model="typed-decisions",
                 repo=_repo_str(self.models["typed-decisions"]),
                 reason="question ids match the %r typed-decisions workflow" % workflow,
+                detection=None,
+                workflow=workflow,
+            )
+
+        if vega_on and getattr(self, "vega_default", False):
+            return RouteDecision(
+                model=VEGA_MODEL,
+                repo=self._vega_repo(),
+                reason="vega_default is on, so vega reads all text; an encoder "
+                "answers only when named with model= or task=",
                 detection=None,
                 workflow=workflow,
             )
@@ -1693,8 +1787,10 @@ class Router(HookRegistry):
         """Route, then answer every question in one forward pass on the chosen checkpoint.
 
         `image`, `audio` or `video` in place of `state` route to the vega lane, which is the only
-        checkpoint that can read them; so does a state past `vega_over_tokens` and a question the
-        vega agent has a fitted head for. Everything else routes exactly as before.
+        checkpoint that can read them; so does a state past `vega_over_tokens`, a question the
+        vega agent has a fitted head for, a question of a workflow whose shipped heads
+        `laya_mlx.fitted.sends_to_vega`, and all text when the Router has `vega_default=True`.
+        Everything else goes to the encoders.
 
         The result is the usual `system_one` payload plus a `routing` key recording the decision.
         Router-level `on_predict_start` / `on_predict_end` hooks wrap the whole route+infer call
@@ -2104,7 +2200,7 @@ class Router(HookRegistry):
                         hooks=hooks,
                         hooks_raise=hooks_raise,
                         hooks_timeout=hooks_timeout,
-                        allow_vega=False,
+                        allow_vega=self._batch_allows_vega(questions),
                         **({"explain": True} if explain else {}),
                     )
                 )
@@ -2117,7 +2213,7 @@ class Router(HookRegistry):
                         task=request.get("task"),
                         lang=request.get("lang"),
                         lang_guess=request.get("lang_guess"),
-                        allow_vega=False,
+                        allow_vega=self._batch_allows_vega(questions),
                         **({"explain": True} if explain else {}),
                     )
                 )
@@ -2129,7 +2225,7 @@ class Router(HookRegistry):
                     task=request.get("task"),
                     lang=request.get("lang"),
                     lang_guess=request.get("lang_guess"),
-                    allow_vega=False,
+                    allow_vega=self._batch_allows_vega(questions),
                     **({"explain": True} if explain else {}),
                 )
                 ctx = PredictContext(
