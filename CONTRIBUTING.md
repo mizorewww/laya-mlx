@@ -15,7 +15,7 @@ source .venv/bin/activate
 
 # Upstream reference used by parity and contract tests (the commit CI pins):
 gh repo clone NandhaKishorM/laya .upstream
-git -C .upstream checkout f6b464f360431181f65564fb7018865f37d8e8d6
+git -C .upstream checkout a3f64e75e727179cb1ea330ccc73d1ce7325c174
 ```
 
 Model weights are downloaded separately and are never committed.

@@ -1,5 +1,5 @@
 {
-  "upstream_revision": "f6b464f360431181f65564fb7018865f37d8e8d6",
+  "upstream_revision": "a3f64e75e727179cb1ea330ccc73d1ce7325c174",
   "package": "laya_mlx",
   "scope": "public functions, explicitly defined public class methods, inherited Agent host methods and root __all__; annotations use native tensor types where needed",
   "rows": [
@@ -713,6 +713,66 @@
       "module": "fast.py",
       "status": "backend_specific_module",
       "reason": "PyTorch training, execution backend, compiler, ONNX or vegaml implementation; native runtime retained"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "names",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "questions",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "describe",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "fingerprint",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "match",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "sends_to_vega",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "router_match",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "FittedQuestion.__init__",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "FittedQuestion.head",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "FittedQuestion.describe",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "heads_for",
+      "status": "signature_matches"
+    },
+    {
+      "module": "fitted/__init__.py",
+      "callable": "compatible",
+      "status": "signature_matches"
     },
     {
       "module": "hooks.py",

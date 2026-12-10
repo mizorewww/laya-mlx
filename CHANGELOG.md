@@ -3,6 +3,38 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.13.0 — 2026-12-10
+
+Follows upstream **v0.6.0** (`a3f64e75`). [Compatibility record](docs/UPSTREAM.md).
+
+- **`Router(vega_default=...)` and `LAYA_VEGA_DEFAULT`:** chooses where text goes when the Router
+  has a vega lane. `None` (the default) keeps text on the encoders, with vega for media, long
+  states, fitted heads and the shipped workflows below; `True` sends all text to vega, single
+  requests and batches alike, unless `model=` or `task=` names an encoder; `False` keeps all text
+  the encoders can read on them. Left out, it is read from `LAYA_VEGA_DEFAULT` (blank means
+  unset; `0`, `false`, `no`, `off` mean `False`), so `laya-mlx-serve`, the router CLI and the MCP
+  server switch without code. Without a lane it changes nothing.
+- **`laya_mlx.fitted`:** upstream's catalogue of the 13 fitted policies that ship with laya
+  (`names`, `questions`, `describe`, `match`, `router_match`, `sends_to_vega`). A Router with an
+  attached official vega agent sends calls that ask a tool-calling, model-routing or
+  ai-ops-triage question to it, where vega with its heads beat the English encoder; batched
+  requests now go where they would go alone. The head matrices themselves need vegaml, so
+  `FittedQuestion` and `heads_for` raise `ValueError` naming official laya.
+- **Preload follows routing:** `Router.preload()` with `vega_default=True` and a lane builds only
+  the lane (plus `typed-decisions` under `auto_task_detection`); the MCP server's empty
+  `LAYA_MODELS` then lets the Router name it.
+- **The English encoder is upstream's default again:** upstream 0.6.0 reverts `Agent()`/`load()`
+  with no checkpoint named to `convaiinnovations/laya`, which is what this package already did.
+  `wants_vega()` now matches upstream's rule as written, and the "not included" note on vega
+  as the default is removed.
+- Upstream's other v0.6.0 changes are in `laya.vega` (shipped heads answered by the engine,
+  `fitted=`), its folded head matrices, Docker/Nix packaging and docs, none of which this
+  package ships.
+- The pinned upstream revision moves to v0.6.0 in CI, the public API audit, benchmarks and
+  documentation. New boundary regressions in `tests/test_upstream_060.py`.
+- Validation: host, contract and native tests and the public API audit on the release source.
+  Real-checkpoint validation was not re-run.
+
 ## 0.12.0 — 2026-12-08
 
 Follows upstream **v0.5.13** (`f6b464f3`). [Compatibility record](docs/UPSTREAM.md).

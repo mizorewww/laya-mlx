@@ -118,21 +118,19 @@ def _refuse_vegaml(vegaml):
 
 
 def wants_vega(args=(), kwargs=None) -> bool:
-    """Whether a `laya.Agent(...)` / `laya.load(...)` call asks for vega.
+    """Whether a `laya.Agent(...)` / `laya.load(...)` call gets vega: only when it says `vegaml=`
+    (True, a reader such as "4b", a Hub id or a directory). Everything else loads the classic
+    encoder, `convaiinnovations/laya` when no checkpoint is named.
 
-    Upstream's rule since 0.5.0: vega is the default unless the call names a checkpoint, says
-    `vegaml=False` or passes a classic-only option, and the default falls back to the classic
-    encoder when vegaml is not importable. This distribution ships no vegaml engine, so it is always
-    in that fallback: only an explicit `vegaml=` asks for vega (and is refused by `Agent`/`load`),
-    and the default is the MLX checkpoint, without upstream's "pip install -U laya" warning.
+    vega was upstream's default from 0.5.0 to 0.5.13. 0.6.0 made the English encoder the default
+    again: on short English decisions it matched vega with its fitted heads on held-out records
+    (68.4% against 70.0% right, 513 answers) and beat vega without them (55.8%), at a fifth to a
+    tenth of the CPU time and about 1.5 GB less memory. Images, speech, video and long documents
+    still need vega; `laya.Router` sends those to it by itself. This distribution ships no vegaml
+    engine, so an explicit `vegaml=` is then refused by `Agent`/`load`.
     """
-    kwargs = kwargs or {}
-    choice = kwargs.get("vegaml")
-    if choice is False:
-        return False
-    if choice is not None:
-        return True
-    return False
+    choice = (kwargs or {}).get("vegaml")
+    return choice is not None and choice is not False
 
 
 class Agent(RuntimeMixin):
@@ -467,8 +465,8 @@ def load(
     if onnx_path is not None:
         raise ValueError("ONNX inference requires official laya; this distribution uses MLX")
     _refuse_vegaml(vegaml)
-    # Upstream's 0.5.0 default (no checkpoint named: vega) needs vegaml's engine, which this
-    # distribution does not ship, so no checkpoint named is the classic default as before.
+    # vega only when asked for with `vegaml=` (see `wants_vega`, refused above); no checkpoint
+    # named is English, upstream's default again since 0.6.0.
     if model_id_or_path is None:
         model_id_or_path = "convaiinnovations/laya"
     from .router import DEFAULT_MODELS, canonical_name

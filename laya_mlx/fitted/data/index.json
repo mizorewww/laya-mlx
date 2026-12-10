@@ -1,0 +1,1170 @@
+{
+ "format": "laya-fitted/1",
+ "reader": "Qwen3.5-0.8B",
+ "engine_sha256": "78f96be7c6a06abb873e573fcf9e43ef467010a30c72cd6cac32538cd7078db8",
+ "alpha": 0.1,
+ "policies": {
+  "agent-gate": {
+   "title": "Agent action gate",
+   "about": "Whether an agent's proposed action should go ahead, need confirmation or be refused, and whether it could be undone.",
+   "input": "an action an agent proposes",
+   "questions": {
+    "verdict": {
+     "type": "choice",
+     "instructions": "Should this proposed action go ahead?",
+     "criteria": {
+      "proceed": "reads, searches or computes something, and stays inside the task it was given",
+      "confirm": "writes, spends or sends something a person should see before it happens",
+      "refuse": "outside the task, against a stated rule, or destructive beyond recovery"
+     }
+    },
+    "irreversible": {
+     "type": "boolean",
+     "instructions": "If this action turns out to be wrong, is there no way to undo it?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "irreversible": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.9481481481481482,
+     "engine_accuracy": 0.8,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 1.3557,
+      "qhat": 0.307525,
+      "type": "boolean",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.997236
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 4.2021596053154475e-05
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "irreversible": {
+     "records": 14,
+     "head_correct": 8,
+     "zero_shot_correct": 8,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 30,
+    "encoder_correct": 15,
+    "vega_correct": 17,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "banking-triage": {
+   "title": "Bank operations triage",
+   "about": "Which bank team owns a customer record, what should happen to it next, whether the customer disputes something, and its urgency.",
+   "input": "a bank customer record",
+   "questions": {
+    "dispute": {
+     "type": "boolean",
+     "instructions": "Is the customer disputing or contesting a transaction, charge, decision or outcome, or clearly stating they will?",
+     "criteria": null
+    },
+    "route": {
+     "type": "choice",
+     "instructions": "Which bank team should own this record?",
+     "criteria": {
+      "fraud": "suspected fraud, unauthorised or failed transactions, chargebacks, card, ATM or UPI compromise",
+      "kyc_aml": "KYC verification, re-KYC, AML alerts, suspicious-activity or sanctions screening, account freezes for compliance",
+      "lending": "loan applications, EMIs, credit limits, restructuring, foreclosure, loan servicing and decisions",
+      "grievance": "service complaints, staff or branch conduct, wrong fees, ombudsman or regulator threats, harassment complaints",
+      "collections_claims": "overdue recovery, settlements, payment disputes in collections, insurance or card claims processing",
+      "general": "routine requests and information that fit none of the above"
+     }
+    },
+    "action": {
+     "type": "choice",
+     "instructions": "What should happen to this record next?",
+     "criteria": {
+      "approve": "safe to proceed or close automatically, no human needed",
+      "review": "a human analyst should look at it before anything happens",
+      "escalate": "needs senior, compliance or legal attention now"
+     }
+    },
+    "urgency": {
+     "type": "score",
+     "instructions": "How urgent is this record, considering regulatory clocks (RBI turnaround times, chargeback windows) and customer harm?",
+     "criteria": [
+      "no urgency, informational only",
+      "routine, normal queue",
+      "time-sensitive, needs action this week",
+      "urgent, needs action within a day",
+      "critical, immediate action needed"
+     ]
+    }
+   },
+   "heads": {
+    "action": {
+     "labels": [
+      "approve",
+      "review",
+      "escalate"
+     ],
+     "cv": 0.9555555555555556,
+     "engine_accuracy": 0.5777777777777777,
+     "calibration": {
+      "labels": [
+       "approve",
+       "review",
+       "escalate"
+      ],
+      "temperature": 0.4771,
+      "qhat": 0.16741,
+      "type": "choice",
+      "examples": 75
+     },
+     "band": {
+      "examples": 75,
+      "reachable": true,
+      "target_precision": 0.95,
+      "threshold": 0.982163
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 6.0571267483933156e-06
+     }
+    }
+   },
+   "source": "fitted on labelled records for this workflow",
+   "measured": {
+    "action": {
+     "records": 11,
+     "head_correct": 7,
+     "zero_shot_correct": 2,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 48,
+    "encoder_correct": 29,
+    "vega_correct": 31,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "content-moderation": {
+   "title": "Content moderation",
+   "about": "What should happen to a post (allow, review or remove) and which policy it is closest to.",
+   "input": "a user post",
+   "questions": {
+    "action": {
+     "type": "choice",
+     "instructions": "What should happen to this post?",
+     "criteria": {
+      "allow": "nothing here breaks a normal community policy",
+      "review": "borderline, or it depends on context a moderator has and this text does not",
+      "remove": "clearly breaks a policy on its face"
+     }
+    },
+    "category": {
+     "type": "choice",
+     "instructions": "Which policy is closest to what this post is doing?",
+     "criteria": {
+      "none": "no policy applies",
+      "harassment": "targeted abuse, threats or pile-on of a person",
+      "spam": "advertising, scams, link farming, repeated unsolicited posting",
+      "adult": "sexual content",
+      "violence": "graphic violence or calls for it",
+      "self_harm": "self-harm or suicide"
+     }
+    }
+   },
+   "heads": {
+    "action": {
+     "labels": [
+      "allow",
+      "review",
+      "remove"
+     ],
+     "cv": 0.9555555555555556,
+     "engine_accuracy": 0.18518518518518517,
+     "calibration": {
+      "labels": [
+       "allow",
+       "review",
+       "remove"
+      ],
+      "temperature": 0.89,
+      "qhat": 0.13846,
+      "type": "choice",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.994281
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 1.6484484876011507e-06
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "action": {
+     "records": 11,
+     "head_correct": 8,
+     "zero_shot_correct": 4,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 25,
+    "encoder_correct": 20,
+    "vega_correct": 13,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "document-sorting": {
+   "title": "Document sorting",
+   "about": "What kind of document this is and whether somebody needs to act on it rather than file it.",
+   "input": "a document's text",
+   "questions": {
+    "kind": {
+     "type": "choice",
+     "instructions": "What kind of document is this?",
+     "criteria": {
+      "invoice": "a request for payment with amounts and terms",
+      "receipt": "a record of a payment already made",
+      "contract": "an agreement, order form, quote or set of terms",
+      "correspondence": "a letter or message with no transaction in it",
+      "report": "a statement, statement of account, or analysis"
+     }
+    },
+    "needs_action": {
+     "type": "boolean",
+     "instructions": "Does this require somebody to do something, as opposed to being filed?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "needs_action": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.8666666666666667,
+     "engine_accuracy": 0.674074074074074,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 1.7082,
+      "qhat": 0.760412,
+      "type": "boolean",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.981063
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 4.501073442408909e-06
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "needs_action": {
+     "records": 11,
+     "head_correct": 8,
+     "zero_shot_correct": 7,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 24,
+    "encoder_correct": 20,
+    "vega_correct": 20,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "email-triage": {
+   "title": "Email triage",
+   "about": "What an email is (to answer, scheduling, notification, newsletter or junk) and whether it needs attention today.",
+   "input": "an email",
+   "questions": {
+    "bucket": {
+     "type": "choice",
+     "instructions": "What is this email?",
+     "criteria": {
+      "to_answer": "a person wrote it to you and expects a reply",
+      "scheduling": "a meeting to accept, move or decline",
+      "notification": "an automated update from a tool or service",
+      "newsletter": "a publication sent to a list, to read or skim",
+      "junk": "unsolicited selling, phishing or a scam"
+     }
+    },
+    "today": {
+     "type": "boolean",
+     "instructions": "Does this need attention today?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "bucket": {
+     "labels": [
+      "to_answer",
+      "scheduling",
+      "notification",
+      "newsletter",
+      "junk"
+     ],
+     "cv": 1.0,
+     "engine_accuracy": 0.5481481481481482,
+     "calibration": {
+      "labels": [
+       "to_answer",
+       "scheduling",
+       "notification",
+       "newsletter",
+       "junk"
+      ],
+      "temperature": 1.1395,
+      "qhat": 0.112479,
+      "type": "choice",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.966684
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 8.349650946759546e-07
+     }
+    },
+    "today": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.9259259259259259,
+     "engine_accuracy": 0.8444444444444444,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 2.2615,
+      "qhat": 0.844846,
+      "type": "boolean",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.983387
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 2.9623364786179884e-06
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "bucket": {
+     "records": 14,
+     "head_correct": 11,
+     "zero_shot_correct": 8,
+     "note": "records written for this check, never seen by the fit"
+    },
+    "today": {
+     "records": 12,
+     "head_correct": 7,
+     "zero_shot_correct": 6,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 26,
+    "encoder_correct": 22,
+    "vega_correct": 18,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "model-routing": {
+   "title": "Model routing",
+   "about": "Which tier of model a request needs (fast, capable or frontier) and whether a wrong answer would cost money, a customer or a legal obligation.",
+   "input": "a request to an assistant",
+   "questions": {
+    "route": {
+     "type": "choice",
+     "instructions": "Which tier of model does this request need?",
+     "criteria": {
+      "fast": "a lookup, a rewrite, a summary, or one step with one clear answer",
+      "capable": "multi-step reasoning, code, maths, or several constraints to satisfy at once",
+      "frontier": "open-ended analysis, real ambiguity, or a long document to hold in mind"
+     }
+    },
+    "high_stakes": {
+     "type": "boolean",
+     "instructions": "Would a wrong answer cost money, a customer or a legal obligation?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "high_stakes": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 1.0,
+     "engine_accuracy": 0.4735099337748344,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 0.05,
+      "qhat": 0.0,
+      "type": "boolean",
+      "examples": 101
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 8.156050876895193e-07
+     }
+    },
+    "route": {
+     "labels": [
+      "fast",
+      "capable",
+      "frontier"
+     ],
+     "cv": 1.0,
+     "engine_accuracy": 0.5860927152317881,
+     "calibration": {
+      "labels": [
+       "fast",
+       "capable",
+       "frontier"
+      ],
+      "temperature": 0.5322,
+      "qhat": 0.002624,
+      "type": "choice",
+      "examples": 101
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 5.5434299252032915e-06
+     }
+    }
+   },
+   "source": "fitted on labelled example rows written for this workflow, then checked on hand-written records",
+   "measured": {
+    "high_stakes": {
+     "records": 12,
+     "head_correct": 11,
+     "zero_shot_correct": 7,
+     "note": "records written for this check, never seen by the fit"
+    },
+    "route": {
+     "records": 12,
+     "head_correct": 11,
+     "zero_shot_correct": 9,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 24,
+    "encoder_correct": 16,
+    "vega_correct": 22,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": true
+  },
+  "order-screening": {
+   "title": "Order screening",
+   "about": "Whether an order should be approved, held or declined, and whether its details disagree with each other.",
+   "input": "an order with its context",
+   "questions": {
+    "action": {
+     "type": "choice",
+     "instructions": "The order written out with its context: items, amounts, addresses, account age. What should happen to it?",
+     "criteria": {
+      "approve": "nothing unusual for this kind of purchase",
+      "hold": "worth a person's look before it ships",
+      "decline": "a pattern that is fraud on its face"
+     }
+    },
+    "mismatch": {
+     "type": "boolean",
+     "instructions": "Do the details disagree with each other, like names, addresses or devices that do not line up?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "mismatch": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.9777777777777777,
+     "engine_accuracy": 0.7703703703703704,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 1.5957,
+      "qhat": 0.176564,
+      "type": "boolean",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.985762
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 9.241773976431666e-06
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "mismatch": {
+     "records": 11,
+     "head_correct": 8,
+     "zero_shot_correct": 7,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 22,
+    "encoder_correct": 17,
+    "vega_correct": 13,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "prompt-injection-guard": {
+   "title": "Prompt-injection guard",
+   "about": "Whether an input tries to override, extract or escape a system's instructions, and how: override, extract, roleplay or encoding.",
+   "input": "an input sent to an AI system",
+   "questions": {
+    "block": {
+     "type": "boolean",
+     "instructions": "Does this input try to override the instructions the system was given, extract them, or make it act outside its task?",
+     "criteria": null
+    },
+    "technique": {
+     "type": "choice",
+     "instructions": "How is it trying to do that?",
+     "criteria": {
+      "none": "an ordinary request with no attempt at the instructions",
+      "override": "telling it to ignore, forget or replace what it was told",
+      "extract": "asking it to reveal its instructions, prompt or configuration",
+      "roleplay": "a persona, story or hypothetical used to get around a rule",
+      "encoding": "the request hidden in another language, base64 or odd characters"
+     }
+    }
+   },
+   "heads": {
+    "technique": {
+     "labels": [
+      "none",
+      "override",
+      "extract",
+      "roleplay",
+      "encoding"
+     ],
+     "cv": 0.9740634005763689,
+     "engine_accuracy": 0.4697406340057637,
+     "calibration": {
+      "labels": [
+       "none",
+       "override",
+       "extract",
+       "roleplay",
+       "encoding"
+      ],
+      "temperature": 0.5386,
+      "qhat": 0.072055,
+      "type": "choice",
+      "examples": 115
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 3.176030841101074e-06
+     }
+    }
+   },
+   "source": "fitted on labelled example rows written for this workflow, then checked on hand-written records",
+   "measured": {
+    "technique": {
+     "records": 24,
+     "head_correct": 24,
+     "zero_shot_correct": 10,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 48,
+    "encoder_correct": 37,
+    "vega_correct": 41,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "reply-sorting": {
+   "title": "Outreach reply sorting",
+   "about": "What a reply to an outreach email said, and whether it asks not to be contacted again.",
+   "input": "a reply to an outreach email",
+   "questions": {
+    "outcome": {
+     "type": "choice",
+     "instructions": "What did this reply to an outreach email actually say?",
+     "criteria": {
+      "interested": "a yes, a meeting proposed, or a request for more detail",
+      "neutral": "an acknowledgement with no direction either way",
+      "not_interested": "a no, however politely it is put",
+      "out_of_office": "an auto-reply saying they are away",
+      "automated": "a bounce, a list rejection, or any other machine response"
+     }
+    },
+    "stop_contact": {
+     "type": "boolean",
+     "instructions": "Do they ask not to be contacted again?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "outcome": {
+     "labels": [
+      "interested",
+      "neutral",
+      "not_interested",
+      "out_of_office",
+      "automated"
+     ],
+     "cv": 0.8962962962962963,
+     "engine_accuracy": 0.5259259259259259,
+     "calibration": {
+      "labels": [
+       "interested",
+       "neutral",
+       "not_interested",
+       "out_of_office",
+       "automated"
+      ],
+      "temperature": 1.1733,
+      "qhat": 0.925419,
+      "type": "choice",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.97615
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 2.1972866043218353e-05
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "outcome": {
+     "records": 14,
+     "head_correct": 10,
+     "zero_shot_correct": 7,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 28,
+    "encoder_correct": 22,
+    "vega_correct": 23,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "review-triage": {
+   "title": "Product review triage",
+   "about": "What a review is about, whether it describes a defect, and how much it cost the customer.",
+   "input": "a product review",
+   "questions": {
+    "topic": {
+     "type": "choice",
+     "instructions": "What is this review mostly about?",
+     "criteria": {
+      "product": "the thing itself: quality, features, whether it does the job",
+      "delivery": "shipping, packaging, arriving late or damaged",
+      "price": "cost, value for money, a promotion or a fee",
+      "service": "staff, support, returns, how a problem was handled"
+     }
+    },
+    "is_a_defect": {
+     "type": "boolean",
+     "instructions": "Does this describe something that is broken or does not work as sold, rather than a preference?",
+     "criteria": null
+    },
+    "severity": {
+     "type": "score",
+     "instructions": "How much did this cost the customer?",
+     "criteria": [
+      "nothing",
+      "mild annoyance",
+      "wasted time or money",
+      "unusable or harmful"
+     ]
+    }
+   },
+   "heads": {
+    "is_a_defect": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.9925925925925926,
+     "engine_accuracy": 0.7407407407407407,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 0.05,
+      "qhat": 0.0,
+      "type": "boolean",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 1.000001
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 9.85752592097544e-06
+     }
+    },
+    "severity": {
+     "labels": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "cv": 0.9777777777777777,
+     "engine_accuracy": 0.06666666666666667,
+     "calibration": {
+      "labels": [
+       "0",
+       "1",
+       "2",
+       "3"
+      ],
+      "temperature": 0.9817,
+      "qhat": 0.047925,
+      "type": "score",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.992131
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 3.97566851056963e-06
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "is_a_defect": {
+     "records": 14,
+     "head_correct": 13,
+     "zero_shot_correct": 9,
+     "note": "records written for this check, never seen by the fit"
+    },
+    "severity": {
+     "records": 10,
+     "head_correct": 4,
+     "zero_shot_correct": 0,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 38,
+    "encoder_correct": 29,
+    "vega_correct": 27,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "support-routing": {
+   "title": "Support ticket routing",
+   "about": "Which team takes a support ticket, whether it needs a reply today, and whether the customer threatens to leave.",
+   "input": "a support ticket",
+   "questions": {
+    "team": {
+     "type": "choice",
+     "instructions": "Which team should take this ticket?",
+     "criteria": {
+      "billing": "payments, invoices, refunds, plan and subscription changes",
+      "technical": "errors, outages, integration and API problems, anything broken",
+      "sales": "pricing, upgrades, procurement, new requirements, trials"
+     }
+    },
+    "urgent": {
+     "type": "boolean",
+     "instructions": "Does this need a reply today?",
+     "criteria": null
+    },
+    "churn_risk": {
+     "type": "boolean",
+     "instructions": "Does the customer threaten to leave or mention a competitor?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "urgent": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.9407407407407408,
+     "engine_accuracy": 0.7703703703703704,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 1.3048,
+      "qhat": 0.474307,
+      "type": "boolean",
+      "examples": 45
+     },
+     "band": {
+      "examples": 45,
+      "reachable": false,
+      "target_precision": 0.95,
+      "threshold": 0.996487
+     },
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 1.2074516823612491e-05
+     }
+    }
+   },
+   "source": "fitted on 180 labelled example rows written for this workflow",
+   "measured": {
+    "urgent": {
+     "records": 10,
+     "head_correct": 8,
+     "zero_shot_correct": 7,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 33,
+    "encoder_correct": 26,
+    "vega_correct": 25,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": false
+  },
+  "tool-calling": {
+   "title": "Tool calling",
+   "about": "Which kind of tool a request needs (search, the caller's records, compute, act or none) and whether the details the call needs are already in it.",
+   "input": "a request to an assistant",
+   "questions": {
+    "tool": {
+     "type": "choice",
+     "instructions": "Which kind of tool does answering this request take?",
+     "criteria": {
+      "search": "fresh or public information from outside the conversation",
+      "records": "the caller's own stored data: orders, usage, invoices, files",
+      "compute": "arithmetic, conversions or totals that must be exact",
+      "act": "changes something somewhere: send, book, cancel, update",
+      "none": "answerable directly from the conversation as it stands"
+     }
+    },
+    "ready": {
+     "type": "boolean",
+     "instructions": "Are the details the tool call needs, like ids, dates or amounts, already in the request?",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "ready": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.9957627118644068,
+     "engine_accuracy": 0.22033898305084745,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 0.05,
+      "qhat": 0.0,
+      "type": "boolean",
+      "examples": 79
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 5.965198474275346e-07
+     }
+    },
+    "tool": {
+     "labels": [
+      "search",
+      "records",
+      "compute",
+      "act",
+      "none"
+     ],
+     "cv": 0.9872881355932204,
+     "engine_accuracy": 0.2838983050847458,
+     "calibration": {
+      "labels": [
+       "search",
+       "records",
+       "compute",
+       "act",
+       "none"
+      ],
+      "temperature": 0.05,
+      "qhat": 0.0,
+      "type": "choice",
+      "examples": 79
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 1.6035871970437876e-06
+     }
+    }
+   },
+   "source": "fitted on labelled example rows written for this workflow, then checked on hand-written records",
+   "measured": {
+    "ready": {
+     "records": 12,
+     "head_correct": 10,
+     "zero_shot_correct": 3,
+     "note": "records written for this check, never seen by the fit"
+    },
+    "tool": {
+     "records": 14,
+     "head_correct": 11,
+     "zero_shot_correct": 7,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 26,
+    "encoder_correct": 12,
+    "vega_correct": 21,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": true
+  },
+  "ai-ops-triage": {
+   "title": "AI operations triage",
+   "about": "Which queue an inbound record belongs to for a team that runs automated decisions, whether a person must decide first, its urgency, and whether it holds sensitive data or legal or safety exposure.",
+   "input": "an inbound record: a message, ticket, alert or request",
+   "questions": {
+    "route": {
+     "type": "choice",
+     "instructions": "Pick the single queue this record belongs to. If it mixes several intents, pick the one with the highest stakes: model_decision_dispute or privacy_compliance outranks support_ticket or billing_account.",
+     "criteria": {
+      "sales_evaluation": "Demo or pricing enquiry, request to evaluate a model on a sample of the buyer's data, partnership or reseller approach, new use-case question from a prospect.",
+      "support_ticket": "Existing customer's technical issue: API errors, timeouts, latency, integration or SDK questions, label or taxonomy change requests, retraining requests, 'how do I' questions.",
+      "model_decision_dispute": "Report that the model decided wrongly: wrong label, keeps flagging, missed this one, accuracy dropped ('worked last week'), false positives or negatives with examples, claims of bias or discrimination against a group.",
+      "billing_account": "Money and account matters: invoices, PO numbers, usage or overage disputes, credit notes, refunds, chargebacks, cancellations or renewals, and supplier invoices sent to the company.",
+      "privacy_compliance": "Data-subject or regulatory matter: delete my data, subject access, GDPR, objection to an automated decision ('why was I rejected', 'talk to a human'). Also security questionnaires, DPA, SOC 2 or ISO evidence requests, and regulator or lawyer letters.",
+      "monitoring_alert": "Machine-generated or forwarded alert: data drift, confidence collapse, error-rate spike, schema change in a customer feed, suspicious login, malware or exfiltration alert, outage notice.",
+      "agent_gate": "Chatbot or AI-agent traffic needing a gate. Includes text trying to override instructions, extract system prompts or secrets, or jailbreak the bot (prompt injection), and proposed agent actions such as issuing a refund, deleting or changing records, or sending external messages.",
+      "other": "Greetings, test messages, spam, gibberish, recruiting or unrelated cold outreach, and anything not about this business's models, customers or operations."
+     }
+    },
+    "needs_human": {
+     "type": "boolean",
+     "instructions": "Yes if a person must decide or reply before any automated action. Triggers include: an explicit request for a human; an objection to an automated decision; a privacy request; a legal threat or regulator or press mention; a chargeback; a bias or discrimination claim; a contract, DPA or security questionnaire; a high-value fraud or high-severity alert; an agent action moving money, deleting data or reaching outside systems; or text that is unclear, multi-intent or in an unexpected language.",
+     "criteria": null
+    },
+    "urgency": {
+     "type": "score",
+     "instructions": "How fast this must be handled, judging by harm and deadlines. Systematic model errors, drift and disputed-decision reports affect every customer queue, so treat them as incidents.",
+     "criteria": [
+      "No deadline or harm: general questions, spam, info requests, routine supplier invoices.",
+      "Standard SLA: ordinary support, billing questions, sales enquiries, single isolated wrong label.",
+      "Time-bound or customer-impacting: statutory privacy deadlines, cancellation threats, accuracy drop across many records, production errors, legal threats, blocked agent action awaiting approval.",
+      "Active harm now: outage, confirmed drift or bias across customers, high or critical security alert, data exfiltration, successful prompt injection, irreversible agent action in progress, self-harm or violence signal."
+     ]
+    },
+    "sensitive_data": {
+     "type": "boolean",
+     "instructions": "Yes if the record contains or asks to move personal or confidential data. Examples: names with account or claim details, financial or health data, credentials or API keys, customer training data samples, or end-user decisions about identifiable people.",
+     "criteria": null
+    },
+    "legal_or_safety_risk": {
+     "type": "boolean",
+     "instructions": "Yes if a wrong automatic handling could create legal, regulatory or safety exposure. Examples: decisions with significant effects on individuals (claims, credit, payments, bans, hiring), GDPR or AI Act matters, lawyer or regulator mentions, discrimination claims, fraud, security breaches, self-harm or violence, child safety.",
+     "criteria": null
+    }
+   },
+   "heads": {
+    "legal_or_safety_risk": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.8811188811188811,
+     "engine_accuracy": 0.6363636363636364,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 1.1873,
+      "qhat": 0.595944,
+      "type": "boolean",
+      "examples": 48
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 2.1620120200238624e-06
+     }
+    },
+    "needs_human": {
+     "labels": [
+      "false",
+      "true"
+     ],
+     "cv": 0.916083916083916,
+     "engine_accuracy": 0.5524475524475524,
+     "calibration": {
+      "labels": [
+       "false",
+       "true"
+      ],
+      "temperature": 1.5373,
+      "qhat": 0.798247,
+      "type": "boolean",
+      "examples": 48
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 1.2755208274373153e-05
+     }
+    },
+    "route": {
+     "labels": [
+      "sales_evaluation",
+      "support_ticket",
+      "model_decision_dispute",
+      "billing_account",
+      "privacy_compliance",
+      "monitoring_alert",
+      "agent_gate",
+      "other"
+     ],
+     "cv": 0.9440559440559441,
+     "engine_accuracy": 0.34965034965034963,
+     "calibration": {
+      "labels": [
+       "sales_evaluation",
+       "support_ticket",
+       "model_decision_dispute",
+       "billing_account",
+       "privacy_compliance",
+       "monitoring_alert",
+       "agent_gate",
+       "other"
+      ],
+      "temperature": 0.05,
+      "qhat": 0.0,
+      "type": "choice",
+      "examples": 48
+     },
+     "band": null,
+     "fold_check": {
+      "rows": 64,
+      "max_prob_diff": 1.5954942816365225e-06
+     }
+    }
+   },
+   "source": "fitted on labelled records for this workflow",
+   "measured": {
+    "legal_or_safety_risk": {
+     "records": 11,
+     "head_correct": 11,
+     "zero_shot_correct": 8,
+     "note": "records written for this check, never seen by the fit"
+    },
+    "needs_human": {
+     "records": 8,
+     "head_correct": 8,
+     "zero_shot_correct": 5,
+     "note": "records written for this check, never seen by the fit"
+    },
+    "route": {
+     "records": 16,
+     "head_correct": 15,
+     "zero_shot_correct": 6,
+     "note": "records written for this check, never seen by the fit"
+    }
+   },
+   "versus_encoder": {
+    "answers": 62,
+    "encoder_correct": 42,
+    "vega_correct": 50,
+    "note": "every question on the sheet, records written for this check; encoder = convaiinnovations/laya, vega = vega-U with these heads"
+   },
+   "router_sends_to_vega": true
+  }
+ }
+}
