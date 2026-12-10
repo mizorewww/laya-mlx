@@ -35,7 +35,7 @@ from .presets import (
 from .router import DEFAULT_MODELS, RouteDecision, Router
 from .structured import DecisionResult, decide, decide_batch
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"
 
 # Routing, language detection and email cleaning are pure Python. The torch-backed names are
 # resolved lazily so that `import laya` -- and therefore `from laya_mlx import Router` or
@@ -78,6 +78,8 @@ _LAZY_ATTRS = {
     "LayaTriage": (".integrations", "LayaTriage"),
     "LayaEvaluator": (".integrations", "LayaEvaluator"),
     "LayaDecision": (".integrations", "LayaDecision"),
+    # the heads that ship with laya and the routing that sends a question to one (a module)
+    "fitted": (".fitted", None),
 }
 
 
@@ -88,7 +90,8 @@ def __getattr__(name):
         raise AttributeError("module %r has no attribute %r" % (__name__, name)) from None
     import importlib
 
-    value = getattr(importlib.import_module(module_name, __name__), attr)
+    module = importlib.import_module(module_name, __name__)
+    value = module if attr is None else getattr(module, attr)
     globals()[name] = value  # cache: __getattr__ runs at most once per name
     return value
 

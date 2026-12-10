@@ -41,6 +41,9 @@ commit 8f445c623453f7514f30fe958a73878296aea9af, v0.5.8,
 commit 3ae0152e3646563e2002839979bc4f739fc1e607, v0.5.10,
 commit e799f059b37deb8ea58a9f3232d0047cbb8915a8, v0.5.11,
 commit 36c02c423ed03d0f7dfd85e5d365bbb849360661, v0.5.12,
-commit a105ae3e720666d8b75907ce2e77576344829718, and v0.5.13,
-commit f6b464f360431181f65564fb7018865f37d8e8d6 (Apache-2.0).
+commit a105ae3e720666d8b75907ce2e77576344829718, v0.5.13,
+commit f6b464f360431181f65564fb7018865f37d8e8d6, and v0.6.0,
+commit a3f64e75e727179cb1ea330ccc73d1ce7325c174 (Apache-2.0).
+The fitted-head catalogue in laya_mlx/fitted/data/index.json is copied unchanged
+from v0.6.0.
 See docs/UPSTREAM.md for source mapping and native backend boundaries.
