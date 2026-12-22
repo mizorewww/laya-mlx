@@ -69,6 +69,7 @@ by its own regression tests.
 | `Router.predict_batch` grouping | Schemas serialized with `json.dumps`, so key `1` and `"1"` (or `True` and `"true"`) share a group and later requests receive the first request's key types | Grouping signature keeps Python key types and insertion order; equal schemas still share a batch | `tests/test_batch_key_types.py` |
 | Serial hook timeout (`hooks_concurrent=False`) | The caller releases the lock when a hook times out while the hook is still running, so later serial hooks can overlap it | The worker holds the lock until the hook exits; `hooks_timeout` includes the lock wait, and a hook whose deadline passes while waiting is never invoked | `tests/test_hook_serialization.py` |
 | Agno remote routing hints | `LayaAgnoRouter` and `LayaAgnoGuardrail` raise `TypeError` before sending a request with `task` or a string `lang_guess` | Forward supplied hints in the JSON body and omit unset hints; non-string remote `lang_guess` is still rejected | `tests/test_agno_remote.py` |
+| Calibration with `option_order` | `records_from_labeled` records raw slot-ordered logits alongside canonical option-ordered targets, misaligning temperature, binning, and abstention fits when `option_order` is set | Apply `unpermute_probs` to each option logit row before recording, matching `_decode_answers` | `tests/test_calibration_option_order.py` |
 
 When an upstream release fixes one of these, adopt upstream's version and remove the row.
 
