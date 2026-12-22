@@ -43,6 +43,7 @@ from .common import (
     ece_score,
     temp_bucket,
     temperature_rejected,
+    unpermute_probs,
 )
 
 # Per-bucket floor. Below this, `temperature_by_options` omits the bucket.
@@ -703,7 +704,8 @@ def records_from_labeled(agent, pairs: Sequence) -> List[Record]:
         for j, qid in enumerate(ids):
             k = len(items[j]["markers"])
             qt = int(items[j]["qtype"])
-            records.append((qt, _vec(rows[j]), _vec(targets[qid])[:k], k))
+            row = unpermute_probs(_vec(rows[j]), internal[qid].get("option_order"))
+            records.append((qt, row, _vec(targets[qid])[:k], k))
     return records
 
 
