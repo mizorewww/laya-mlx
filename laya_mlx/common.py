@@ -1,4 +1,4 @@
-"""Official Laya v0.6.0 host semantics; native MLX collation is in agent.py."""
+"""Official Laya v0.7.1 host semantics; native MLX collation is in agent.py."""
 
 from __future__ import annotations
 
@@ -646,6 +646,46 @@ def temp_bucket(qtype: int, k: int) -> str:
     return "%s:%s" % (QTYPE_NAMES[int(qtype)], size)
 
 
+#: Every bucket name :func:`temp_bucket` can build: the 12 `<type>:<size>` pairs a lookup asks
+#: for. Inference builds its key with `temp_bucket`, so a `temperature_by_options` entry outside
+#: this set is never read -- the question it was meant to calibrate answers at the type-level
+#: fallback instead.
+TEMP_BUCKETS = frozenset(temp_bucket(qtype, k) for qtype in QTYPES.values() for k in (2, 5, 6, 11))
+
+
+def unreachable_temperature_buckets(table: Optional[Dict[Any, Any]]) -> List[str]:
+    """The keys of a `temperature_by_options` table no question can ask for, sorted.
+
+    A misspelled name ("choise:3-5") and an empty key both land here, because
+    :data:`TEMP_BUCKETS` is the whole reachable vocabulary. The value a key carries is a
+    separate question -- `clamp_temperature` reports the ones it had to replace -- so an entry
+    can be reported twice: once for the name it will never be looked up by, once for the number
+    that had to be clamped.
+    """
+    if not isinstance(table, dict):
+        return []
+    return sorted({str(key) for key in table if key not in TEMP_BUCKETS})
+
+
+def warn_unreachable_temperature_buckets(table, where: str, stacklevel: int = 2) -> None:
+    """Name, once, the `temperature_by_options` entries `where` holds that can never apply.
+
+    Warning rather than raising keeps every artifact that loaded before loading now: the entry
+    was inert, so refusing the load would be a breaking change for a typo that never did
+    anything. What was wrong was the silence -- the clamp line for a value in the same table
+    reads as "my entry was seen", while the name it is attached to guarantees it never will be.
+    """
+    unknown = unreachable_temperature_buckets(table)
+    if unknown:
+        warnings.warn(
+            "laya: %s has temperature_by_options key(s) no question can ask for: %s; "
+            "these entries never apply. A bucket is '<choice|score|noul>:<2|3-5|6-10|11+>' "
+            "(see common.temp_bucket)." % (where, ", ".join(repr(key) for key in unknown)),
+            RuntimeWarning,
+            stacklevel=stacklevel,
+        )
+
+
 def clamp_temperature(t, lo: float = TEMP_MIN, hi: float = TEMP_MAX) -> float:
     """A usable temperature: `t` confined to [lo, hi], falling back to 1.0 if it is not a number.
 
@@ -694,6 +734,9 @@ def resolve_lang_temperatures(
     `[1.0, 1.5, 2.0]` and `[99, 0.01, 1]` answers `[5.0, 0.5, 1.0]`, which is a different confidence
     scale from the one the caller wrote. `temperature_rejected` is what distinguishes a replaced entry
     from an accepted one.
+
+    A `temperature_by_options` key outside the 12 `temp_bucket` names is named in the same way,
+    because no question can ask for it: see :func:`warn_unreachable_temperature_buckets`.
     """
     resolved: Dict[str, Dict[str, Any]] = {}
     for lang, cfg in (raw or {}).items():
@@ -723,6 +766,12 @@ def resolve_lang_temperatures(
             )
         temperature = [clamp_temperature(t) for t in t_raw]
         by_options = {k: clamp_temperature(v) for k, v in tbo_raw.items()}
+        # The name, before the value: an entry filed under a bucket no question asks for is
+        # never read, whatever its value, and the clamp line below would otherwise read as
+        # "my entry was seen".
+        warn_unreachable_temperature_buckets(
+            by_options, "language override %r" % lang, stacklevel=2
+        )
         # An override that omits `temperature` inherits the checkpoint's own list, and the loader
         # that got here has already reported the entries it replaced in it. Repeating that line once
         # per language would bury the overrides a reader is actually holding.
@@ -777,6 +826,9 @@ def read_temperatures(cfg):
     raw_by = cfg.get("temperature_by_options", {})
     temperature = [clamp_temperature(t) for t in raw]
     by = {k: clamp_temperature(v) for k, v in raw_by.items()}
+    # `temp_bucket` is the only writer of the lookup key, so an entry under any other name
+    # is never read; the clamp warning below would not say so.
+    warn_unreachable_temperature_buckets(raw_by, "this checkpoint", stacklevel=3)
     from .calibrate import _rejected_temperatures
 
     entries = [(k, v, by[k]) for k, v in raw_by.items()]

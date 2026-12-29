@@ -278,9 +278,8 @@ class LayaToolSelector:
             if (
                 isinstance(confidence_threshold, bool)
                 or not isinstance(confidence_threshold, (int, float))
+                or not (0.0 <= confidence_threshold <= 1.0)
                 or not math.isfinite(confidence_threshold)
-                or confidence_threshold < 0.0
-                or confidence_threshold > 1.0
             ):
                 raise ValueError(
                     f"confidence_threshold must be a float in [0.0, 1.0], got {confidence_threshold!r}"
@@ -399,8 +398,9 @@ class LayaToolSelector:
         # would then raise a raw ValueError/TypeError here, after the malformed-response guards
         # above, defeating the same fallback_tool path that absorbs a malformed `answers` block.
         # A boolean is refused explicitly because bool is a subclass of int, so float(True) would
-        # silently read as 1.0. Anything unparsable fails closed like those guards. Numeric strings
-        # keep their existing acceptance.
+        # silently read as 1.0. Anything unparsable fails closed like those guards, as does a JSON
+        # integer too wide for float() or a non-finite value such as 1e999. Numeric strings keep
+        # their existing acceptance.
         probabilities: Dict[str, float] = {}
         bad_prob = False
         if isinstance(raw_probs, dict):
@@ -410,7 +410,10 @@ class LayaToolSelector:
                     break
                 try:
                     value = float(prob)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
+                    bad_prob = True
+                    break
+                if not math.isfinite(value):
                     bad_prob = True
                     break
                 if k in lookup:

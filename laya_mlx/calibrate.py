@@ -43,6 +43,7 @@ from .common import (
     ece_score,
     temp_bucket,
     temperature_rejected,
+    warn_unreachable_temperature_buckets,
 )
 
 # Per-bucket floor. Below this, `temperature_by_options` omits the bucket.
@@ -799,6 +800,10 @@ def _install_temperatures(obj, temperature, temperature_by_options, warn: bool =
     obj.temperature_by_options = applied_b
     if not warn:
         return
+    # A bucket name no question can ask for is not the clamped value the warning below
+    # describes: the value is fine and the entry is simply never read, so it is reported apart
+    # from it.
+    warn_unreachable_temperature_buckets(raw_b, "this calibration JSON", stacklevel=3)
     entries = [("temperature[%d]" % i, raw, applied_t[i]) for i, raw in enumerate(raw_t)]
     entries += [(key, raw_b[key], applied_b[key]) for key in raw_b]
     rejected = _rejected_temperatures(entries)

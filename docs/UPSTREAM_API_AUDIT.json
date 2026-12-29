@@ -1,5 +1,5 @@
 {
-  "upstream_revision": "a3f64e75e727179cb1ea330ccc73d1ce7325c174",
+  "upstream_revision": "ea0e4d3c9a319372534542f9f66cae4b3a1a23c9",
   "package": "laya_mlx",
   "scope": "public functions, explicitly defined public class methods, inherited Agent host methods and root __all__; annotations use native tensor types where needed",
   "rows": [
@@ -425,6 +425,16 @@
     },
     {
       "module": "common.py",
+      "callable": "unreachable_temperature_buckets",
+      "status": "signature_matches"
+    },
+    {
+      "module": "common.py",
+      "callable": "warn_unreachable_temperature_buckets",
+      "status": "signature_matches"
+    },
+    {
+      "module": "common.py",
       "callable": "clamp_temperature",
       "status": "signature_matches"
     },
@@ -586,6 +596,11 @@
     },
     {
       "module": "evals.py",
+      "callable": "reliability_table",
+      "status": "signature_matches"
+    },
+    {
+      "module": "evals.py",
       "callable": "aurc",
       "status": "signature_matches"
     },
@@ -617,6 +632,11 @@
     {
       "module": "evals.py",
       "callable": "EvalReport.to_markdown",
+      "status": "signature_matches"
+    },
+    {
+      "module": "evals.py",
+      "callable": "EvalReport.reliability",
       "status": "signature_matches"
     },
     {

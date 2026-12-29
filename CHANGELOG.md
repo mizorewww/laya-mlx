@@ -3,6 +3,46 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.14.0 — 2026-12-29
+
+Follows upstream **v0.7.1** (`ea0e4d3c`). [Compatibility record](docs/UPSTREAM.md).
+
+- **Unreachable temperature buckets are reported:** a `temperature_by_options` key that
+  `temp_bucket` can never build (a typo like `"choise:3-5"`, or an empty key) now raises a
+  `RuntimeWarning` naming it when a checkpoint loads, when `load_calibration` or
+  `apply_calibration_payload` installs a calibration, and when `lang_temperatures` overrides are
+  resolved. The entry still loads as before; it simply never applied. New
+  `common.TEMP_BUCKETS`, `unreachable_temperature_buckets` and
+  `warn_unreachable_temperature_buckets`.
+- **Reliability tables:** `laya_mlx.evals.reliability_table(confidences, corrects, bins=15)` and
+  `EvalReport.reliability(dimension=None, bins=15)` return reliability-diagram rows (`lo`, `hi`,
+  `count`, `mean_confidence`, `accuracy`, `gap`) whose count-weighted gaps add up to the ECE.
+- **Router registration while a build runs:** `register()` replacing a source or `unregister()`
+  during an in-flight `load()` of the same name now retires that build. Callers already waiting
+  get its Agent, but it is never cached under the replacement's name, and every queued build
+  keeps the source, revision and digests it was requested with. An attached vega agent evicted
+  from the cache still decides routing for fitted heads without being reloaded.
+- **`RemoteRouter` does not follow redirects**, so a POST and its API key are never replayed to
+  another URL, and an unparsable `timeout=` (`True`, a string, an overflowing integer) raises
+  `ValueError`.
+- **Structured decisions tolerate malformed answers:** `decide()` omits a boolean or score field
+  whose `noul`, `score` or `probabilities` are `null`, non-numeric, non-finite or not a mapping,
+  instead of raising or reading `NaN` as `False`; reported confidences fall back to `0.0`.
+- **`LayaToolSelector`** fails closed (to `fallback_tool`) on an overflowing or non-finite
+  probability.
+- **`OptionStabilityHook`** reads the option layout from `agent.cfg` (and `parallel_options`), so
+  it runs rename-only probes on native parallel checkpoints.
+- **`laya_mlx.fitted`** matches choice options ignoring case and spacing, as documented.
+- Agno's remote router and guardrail now forward `task` and `lang_guess` in upstream itself; the
+  deliberate divergence for them is removed.
+- Upstream's other v0.7.1 changes are CUDA autocast weight caching and ONNX/PyTorch attention
+  layout, `laya.vega`, and the TypeScript, Java, Rust and .NET SDKs, none of which this package
+  ships.
+- The pinned upstream revision moves to v0.7.1 in CI, the public API audit, benchmarks and
+  documentation. New boundary regressions in `tests/test_upstream_071.py`.
+- Validation: host, contract and native tests and the public API audit on the release source.
+  Real-checkpoint validation was not re-run.
+
 ## 0.13.0 — 2026-12-10
 
 Follows upstream **v0.6.0** (`a3f64e75`). [Compatibility record](docs/UPSTREAM.md).
