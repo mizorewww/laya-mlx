@@ -825,8 +825,9 @@ class OptionStabilityHook(BaseHook):
     Layout-aware (#635, #951):
     On parallel option layouts (`option_layout="parallel"`), options cannot attend to each
     other so reordering yields 100% agreement by construction. The hook detects the
-    checkpoint's layout from `ctx.agent.config` and runs rename-only probes on parallel
-    checkpoints, while running both rename and reorder probes on sequential checkpoints.
+    checkpoint's layout from `ctx.agent.cfg` (falling back to `ctx.agent.config` and
+    `ctx.agent.parallel_options`) and runs rename-only probes on parallel checkpoints,
+    while running both rename and reorder probes on sequential checkpoints.
     The returned `reliability["probes"]` explicitly names which probes actually ran,
     returning `None` for stability signals when no probe could run.
     """
@@ -899,8 +900,8 @@ class OptionStabilityHook(BaseHook):
             if (
                 isinstance(accept, bool)
                 or not isinstance(accept, (int, float))
-                or not math.isfinite(accept)
                 or not (0.0 <= accept <= 1.01)
+                or not math.isfinite(accept)
             ):
                 raise ValueError("accept must be a float in [0.0, 1.01], got %r" % (accept,))
             self.accept = float(accept)
@@ -911,8 +912,8 @@ class OptionStabilityHook(BaseHook):
             if (
                 isinstance(escalate, bool)
                 or not isinstance(escalate, (int, float))
-                or not math.isfinite(escalate)
                 or not (0.0 <= escalate <= 1.0)
+                or not math.isfinite(escalate)
             ):
                 raise ValueError("escalate must be a float in [0.0, 1.0], got %r" % (escalate,))
             self.escalate = float(escalate)
@@ -960,19 +961,23 @@ class OptionStabilityHook(BaseHook):
     def _detect_layout(ctx: PredictContext) -> str:
         agent = getattr(ctx, "agent", None)
         if agent is not None:
-            cfg = getattr(agent, "config", None)
-            if isinstance(cfg, dict):
-                raw = cfg.get("option_layout")
-                if isinstance(raw, str):
-                    val = raw.strip().lower()
-                    if val in ("parallel", "sequential"):
-                        return val
-                    warnings.warn(
-                        "laya: unknown option_layout %r in agent config; defaulting to 'sequential'"
-                        % (raw,),
-                        RuntimeWarning,
-                        stacklevel=2,
-                    )
+            for attr in ("cfg", "config"):
+                cfg = getattr(agent, attr, None)
+                if isinstance(cfg, dict) and "option_layout" in cfg:
+                    raw = cfg.get("option_layout")
+                    if isinstance(raw, str):
+                        val = raw.strip().lower()
+                        if val in ("parallel", "sequential"):
+                            return val
+                        warnings.warn(
+                            "laya: unknown option_layout %r in agent config; defaulting to 'sequential'"
+                            % (raw,),
+                            RuntimeWarning,
+                            stacklevel=2,
+                        )
+                    return "sequential"
+            if getattr(agent, "parallel_options", False):
+                return "parallel"
         return "sequential"
 
     @staticmethod

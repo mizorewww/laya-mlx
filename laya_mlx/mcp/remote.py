@@ -41,6 +41,11 @@ DEFAULT_TIMEOUT_S = 300.0
 _WIRE_CONTROLS = BODY_CONTROLS
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class RemoteError(RuntimeError):
     """An HTTP-level failure talking to laya-serve. ``code`` is a tool-error style slug."""
 
@@ -111,7 +116,12 @@ class RemoteRouter(Router):
         ):
             raise ValueError("base_url must be an HTTP(S) server URL without a query or fragment")
         self.api_key = api_key or None
-        self.timeout = _timeout_from_env() if timeout is None else float(timeout)
+        if isinstance(timeout, bool):
+            raise ValueError("timeout must be a finite positive number")
+        try:
+            self.timeout = _timeout_from_env() if timeout is None else float(timeout)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("timeout must be a finite positive number") from None
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError("timeout must be a finite positive number")
         self.user_agent = _resolve_user_agent(user_agent)
@@ -131,7 +141,8 @@ class RemoteRouter(Router):
             method="POST" if data is not None else "GET",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            # A private opener avoids global changes; redirects must not replay a POST or forward its token.
+            with urllib.request.build_opener(_NoRedirect()).open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             detail = _error_detail(exc)

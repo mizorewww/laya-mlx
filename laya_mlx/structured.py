@@ -17,6 +17,7 @@ rejected with an error that names the path.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence as SequenceABC
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -321,6 +322,27 @@ def questions_from_pydantic(model: Any) -> Dict[str, Dict[str, Any]]:
     return questions_from_json_schema(_schema_of(model))
 
 
+def _answer_number(value: Any) -> Optional[float]:
+    """The finite float `value` reads as, or None when it is not a usable number.
+
+    A well-formed answer carries numbers here. A partial decode, a replayed or cached row and
+    a remote runner can leave `null`, a list or a non-numeric string under `noul`, `score` or
+    one `probabilities` value. `float()` raises on those, which used to crash the whole
+    projection, and a `NaN` compared to 0.5 silently decided the boolean as `False`.
+    `_project` treats an unreadable payload as no usable answer (omits the field, like a
+    missing key); `_details` gives it the same default a missing payload gets.
+
+    `bool` is read the way `float()` reads it (`True` is 1.0), and a string holding a number is
+    read the same way. `null`, containers, non-numeric strings, overflowing integers and
+    non-finite values give None.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _project(answers: Dict[str, Any], fields: Sequence[_Field]) -> Dict[str, Any]:
     values: Dict[str, Any] = {}
     for f in fields:
@@ -342,13 +364,37 @@ def _project(answers: Dict[str, Any], fields: Sequence[_Field]) -> Dict[str, Any
             # The `choice` branch below already omits exactly this case (`"choice" in answer`).
             if "noul" not in answer:
                 continue
-            values[f.name] = bool(float(answer["noul"]) >= 0.5)
+            p = _answer_number(answer["noul"])
+            if p is None:
+                continue
+            values[f.name] = p >= 0.5
         elif f.kind == "score":
             probs = answer.get("probabilities") or {}
             if probs:
-                idx = max(
-                    range(len(probs)), key=lambda i: float(probs.get(str(i), probs.get(i, 0.0)))
-                )
+                # A truthy non-mapping ("0", [0.5], 2) cannot be read as level -> weight;
+                # reading .get off it raised AttributeError from inside the projection.
+                if not isinstance(probs, dict):
+                    continue
+                indices = set()
+                for key in probs:
+                    try:
+                        i = int(key)
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if key == str(i) or key == i:
+                        indices.add(i)
+                if not indices:
+                    continue
+                weights: Dict[int, float] = {}
+                for i in indices:
+                    weight = _answer_number(probs.get(str(i), probs.get(i)))
+                    if weight is None:
+                        weights = {}
+                        break
+                    weights[i] = weight
+                if not weights:
+                    continue
+                idx = max(sorted(indices), key=weights.__getitem__)
             elif "score" not in answer:
                 # Neither `probabilities` nor `score`: the same omission as above. The default
                 # read the missing level index as 0.0, so the field came back as its `minimum`
@@ -361,7 +407,10 @@ def _project(answers: Dict[str, Any], fields: Sequence[_Field]) -> Dict[str, Any
                 # subtracted first. Subtracting it here and adding it back below used to cancel
                 # out, silently dropping `minimum` from every field whose schema does not start
                 # at 0.
-                idx = int(round(float(answer["score"])))
+                score = _answer_number(answer["score"])
+                if score is None:
+                    continue
+                idx = int(round(score))
             # An index past the field's own levels is no usable answer, exactly as a choice
             # naming none of the field's options is no usable answer (see the branch below):
             # omit the field rather than let the value through. `minimum + idx` was returned
@@ -410,15 +459,18 @@ def _details(
             # Same rule as `_project` and `apply_confidence_gate`: a non-dict answer is no answer,
             # so it reports no confidence rather than raising AttributeError on `.get`.
             continue
-        confidence[name] = float(answer.get("confidence", 0.0))
+        reported = _answer_number(answer.get("confidence", 0.0))
+        confidence[name] = 0.0 if reported is None else reported
         # Read through the module that owns the definition, so this and the `min_confidence` gate
         # cannot disagree about which quantity is being reported.
         answer_confidence[name] = answer_confidence_value(answer)
         if answer.get("type") == "noul":
-            p = float(answer.get("noul", 0.0))
+            p = _answer_number(answer.get("noul", 0.0))
+            p = 0.0 if p is None else p
             probabilities[name] = {"false": round(1.0 - p, 4), "true": round(p, 4)}
         else:
-            probabilities[name] = dict(answer.get("probabilities") or {})
+            reported_probs = answer.get("probabilities")
+            probabilities[name] = dict(reported_probs) if isinstance(reported_probs, dict) else {}
     return DecisionResult(
         values=values,
         confidence=confidence,

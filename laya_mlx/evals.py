@@ -28,7 +28,8 @@ import json
 import statistics
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from numbers import Integral
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -619,6 +620,42 @@ def brier(confidences: Sequence[float], corrects: Sequence[bool]) -> Optional[fl
     return float(np.mean((c - y) ** 2))
 
 
+def reliability_table(
+    confidences: Sequence[float], corrects: Sequence[bool], bins: int = 15
+) -> List[Dict[str, float]]:
+    """Reliability-diagram rows: one per confidence bin that holds an answer, low to high.
+
+    Each row is `lo`, `hi`, `count`, `mean_confidence`, `accuracy` and `gap` (the absolute
+    difference of the last two), so `sum(count / n * gap)` over the rows is the `ece` of the same
+    pairs at the same `bins`. Values are plain Python numbers, so the table serialises to JSON.
+    """
+    if isinstance(bins, bool) or not isinstance(bins, Integral) or bins < 1:
+        raise ValueError("bins must be an integer of at least 1, got %r" % (bins,))
+    if not confidences:
+        return []
+    conf = np.asarray(confidences, dtype=float)
+    correct = np.asarray(corrects, dtype=bool)
+    # Bins exactly as `common.ece_score` does; the gaps-sum-to-ECE test pins the two together.
+    edges = np.linspace(0, 1, bins + 1)
+    rows: List[Dict[str, float]] = []
+    for i, (lo, hi) in enumerate(zip(edges[:-1], edges[1:])):
+        sel = (conf >= lo if i == 0 else conf > lo) & (conf <= hi)
+        if sel.any():
+            mean_confidence = float(conf[sel].mean())
+            accuracy = float(correct[sel].mean())
+            rows.append(
+                {
+                    "lo": float(lo),
+                    "hi": float(hi),
+                    "count": int(sel.sum()),
+                    "mean_confidence": mean_confidence,
+                    "accuracy": accuracy,
+                    "gap": abs(accuracy - mean_confidence),
+                }
+            )
+    return rows
+
+
 def _accepted_at_cut(sorted_desc, k: int) -> int:
     """How many answers a confidence threshold placed at `sorted_desc[k - 1]` accepts.
 
@@ -929,6 +966,28 @@ class EvalReport:
                 ]
                 lines.append("| %s | %s |" % (_markdown_cell(value), " | ".join(cells)))
         return "\n".join(lines) + "\n"
+
+    def reliability(
+        self, dimension: Optional[str] = None, bins: int = 15
+    ) -> Union[List[Dict[str, float]], Dict[str, List[Dict[str, float]]]]:
+        """Reliability-diagram table of the cases, overall or as `{value: table}` by `dimension`.
+
+        Reads the `(confidence, correct)` pairs `ece` reads, so at the same `bins` each table's
+        count-weighted gaps re-add to the `ece` beside it. Only reads: `to_json` and `to_markdown`
+        are unchanged.
+        """
+
+        def table(cases: Sequence[Dict[str, Any]]) -> List[Dict[str, float]]:
+            paired = [
+                (c["confidence"], c["correct"])
+                for c in cases
+                if c.get("confidence") is not None and c.get("correct") is not None
+            ]
+            return reliability_table([p[0] for p in paired], [p[1] for p in paired], bins=bins)
+
+        if dimension is None:
+            return table(self.cases)
+        return {value: table(cases) for value, cases in _group_cases(self.cases, dimension).items()}
 
     def comparable_to(self, baseline: Dict[str, Any]) -> Tuple[bool, List[str]]:
         """Is `baseline` the same measurement as this report? Returns (ok, reasons).

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-UPSTREAM_REVISION = "a3f64e75e727179cb1ea330ccc73d1ce7325c174"
+UPSTREAM_REVISION = "ea0e4d3c9a319372534542f9f66cae4b3a1a23c9"
 MODELS = {
     "laya": "c5d78730f3493e4fe16d61507ef4b78eef7318cf",
     "laya-multilingual": "052592a15d198d9ad47da779604259b10b47b7aa",

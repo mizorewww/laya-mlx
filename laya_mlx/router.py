@@ -661,14 +661,17 @@ class _InFlightBuild:
 
     `done` is signalled once the build finishes (or fails), releasing callers waiting
     for this specific checkpoint. `error` records any exception raised during the build
-    so concurrent waiting callers unblock and receive the failure instead of deadlocking.
+    so callers that joined the build share its result or its failure. A retired build
+    still answers those callers but cannot populate the cache under a reused name.
     """
 
-    __slots__ = ("done", "error")
+    __slots__ = ("done", "error", "retired", "agent")
 
     def __init__(self):
         self.done = threading.Event()
         self.error: Optional[BaseException] = None
+        self.retired = False
+        self.agent = None
 
 
 def _vega_default(value: Optional[bool]) -> Optional[bool]:
@@ -975,9 +978,17 @@ class Router(HookRegistry):
         """Whether this Router has a vega lane to route media, long states and fitted heads to."""
         return self._vega_spec is not None
 
-    def _vega_heads(self) -> set:
-        """The question ids a resident vega agent has fitted heads for, or nothing."""
+    def _vega_for_routing(self):
+        # After eviction _build returns the same constructor-supplied agent. Its heads
+        # still decide routing, without a load or a change to the LRU order.
         agent = self._agents.get(VEGA_MODEL)
+        if agent is None and not isinstance(self._vega_spec, (bool, str)):
+            agent = self._vega_spec
+        return agent
+
+    def _vega_heads(self) -> set:
+        """The question ids the vega agent has fitted heads for, or nothing."""
+        agent = self._vega_for_routing()
         engine = getattr(agent, "vega", None)
         heads = getattr(engine, "heads", None)
         return set(heads) if isinstance(heads, dict) else set()
@@ -999,7 +1010,7 @@ class Router(HookRegistry):
             return set()  # text the encoders can read stays on them, as asked
         from . import fitted as _fitted
 
-        attached = getattr(self, "_agents", {}).get(VEGA_MODEL)
+        attached = self._vega_for_routing()
         if attached is not None and hasattr(attached, "fitted_routes"):
             try:
                 routes = attached.fitted_routes(questions)
@@ -1096,11 +1107,12 @@ class Router(HookRegistry):
                     else:
                         table[key] = old
                 raise
-            replaced = before[0] is not missing and before[0] != self.models[key]
-        if replaced:
-            freed = self._unload_key(key)  # outside the lock, waiting for a build of the old source
-            if freed:
-                self._dispatch_lifecycle("on_evict", freed)
+            if before[0] is missing or before[0] == self.models[key]:
+                return key
+            pending, freed = self._retire_locked(key)
+        if pending is not None:
+            pending.wait()
+        self._dispatch_lifecycle("on_evict", freed)
         return key
 
     def unregister(self, name: str) -> None:
@@ -1111,24 +1123,31 @@ class Router(HookRegistry):
         build of it, so a request that already holds it finishes; a request that names it afterwards
         gets the usual unknown-model error.
         """
-        key = self.resolve(name)
-        if key in DEFAULT_MODELS:
-            raise ValueError("%r is a built-in checkpoint and cannot be unregistered" % key)
-        if key == self.default:
-            raise ValueError(
-                "%r is this Router's default checkpoint; set another default before "
-                "unregistering it" % key
-            )
         with self._lock:
-            self.models.pop(key, None)  # first, so no new load can start a build of it
-        freed = self._unload_key(key)  # waits for a build that had already read its source
-        with self._lock:
-            for table in (self.descriptions, self.sha256_digests, self.revisions):
+            key = self.resolve(name)
+            if key in DEFAULT_MODELS:
+                raise ValueError("%r is a built-in checkpoint and cannot be unregistered" % key)
+            if key == self.default:
+                raise ValueError(
+                    "%r is this Router's default checkpoint; set another default before "
+                    "unregistering it" % key
+                )
+            for table in (self.models, self.descriptions, self.sha256_digests, self.revisions):
                 table.pop(key, None)
-            self._agents.pop(key, None)
-            if key in self._order:
-                self._order.remove(key)
+            pending, freed = self._retire_locked(key)
+        if pending is not None:
+            pending.wait()
         self._dispatch_lifecycle("on_evict", freed)
+
+    def _retire_locked(self, key: str) -> Tuple[Optional[threading.Event], List[str]]:
+        # Detach the resident before the name can be reused. Leave a pending build visible
+        # to unload(), but never let it publish into the replacement's cache.
+        old = self._loading.get(key)
+        pending = None
+        if old is not None and not old.retired:
+            old.retired = True
+            pending = old.done
+        return pending, self._drop_locked(key) if key in self._agents else []
 
     @property
     def registered(self) -> Dict[str, Dict[str, Any]]:
@@ -1212,56 +1231,61 @@ class Router(HookRegistry):
     def load(self, name: str):
         """Return the Agent for `name`, downloading and building it on first use.
 
-        Concurrent callers share a single Agent instead of building duplicates.
+        Concurrent callers share one build per registration. Replacing or removing a
+        registration lets callers already waiting for its build finish with that Agent
+        without caching it under the replacement's name.
         """
-        key = self.resolve(name)
-        while True:
-            with self._lock:
-                if key in self._agents:
-                    self._touch(key)
-                    return self._agents[key]
-                inflight = self._loading.get(key)
-                if inflight is None:
-                    inflight = _InFlightBuild()
-                    self._loading[key] = inflight
-                    break
-            inflight.done.wait()
-            if inflight.error is not None:
-                raise inflight.error
+        with self._lock:
+            key = self.resolve(name)
+            if key in self._agents:
+                self._touch(key)
+                return self._agents[key]
+            previous = self._loading.get(key)
+            join = previous is not None and not previous.retired
+            if not join:
+                # Capture the registration before waiting. Even a second replacement must
+                # not change the source or pins of a request already queued for this one.
+                checkpoint = self._checkpoint_config(key)
+                inflight = _InFlightBuild()
+                self._loading[key] = inflight
 
-        agent = None
-        evicted = []
+        if join:
+            previous.done.wait()
+            if previous.error is not None:
+                raise previous.error
+            return previous.agent
+
         try:
+            if previous is not None:
+                # Keep unload() waiting for the whole chain without sharing the retired result.
+                previous.done.wait()
+                del previous
             with self._build_lock:
                 with self._lock:
-                    # Built (or attached) while this caller waited for the build lock.
-                    if key in self._agents:
+                    if not inflight.retired and key in self._agents:
                         self._touch(key)
-                        agent = self._agents[key]
-                        if self._loading.get(key) is inflight:
-                            self._loading.pop(key, None)
-                        inflight.done.set()
-                        return agent
-                built_agent = self._build(key)
+                        inflight.agent = self._agents[key]
+                        return inflight.agent
+                agent = self._build(key, checkpoint)
                 with self._lock:
+                    if inflight.retired:
+                        inflight.agent = agent
+                        return agent
                     if key in self._agents:  # attached while it was building: keep that one
                         self._touch(key)
-                        agent = self._agents[key]
-                    else:
-                        agent = built_agent
-                        self._agents[key] = agent
-                        self._order.append(key)
-                        evicted = self._evict_locked()
-                    if self._loading.get(key) is inflight:
-                        self._loading.pop(key, None)
-                    inflight.done.set()
+                        inflight.agent = self._agents[key]
+                        return inflight.agent
+                    inflight.agent = self._agents[key] = agent
+                    self._order.append(key)
+                    evicted = self._evict_locked()
         except BaseException as e:
+            inflight.error = e
+            raise
+        finally:
             with self._lock:
                 if self._loading.get(key) is inflight:
                     self._loading.pop(key, None)
-                inflight.error = e
                 inflight.done.set()
-            raise
 
         # Lifecycle hooks fire after the lock is released, so a hook can safely call the Router.
         self._dispatch_lifecycle("on_evict", evicted)
@@ -1275,7 +1299,17 @@ class Router(HookRegistry):
         )
         return agent
 
-    def _build(self, key: str):
+    def _checkpoint_config(self, key: str):
+        source = self.models.get(key)
+        digests = _digest_entry(self.sha256_digests, key)
+        # Both a [repo, subfolder] pair and a caller's digest map can be edited in place.
+        return (
+            tuple(source) if isinstance(source, list) else source,
+            self.revisions.get(key),
+            digests.copy() if isinstance(digests, dict) else digests,
+        )
+
+    def _build(self, key: str, checkpoint=None):
         """Construct the Agent for `key`: config is read under `_lock`, the build runs outside it."""
         from .agent import load as Agent
 
@@ -1284,27 +1318,26 @@ class Router(HookRegistry):
                 return self._vega_spec  # an attached agent, back after an eviction
             raise ImportError(_NO_VEGA_ENGINE % ("Router(vega=%r)" % (self._vega_spec,)))
         with self._lock:
-            if self.models.get(key) is None:
+            source, revision, digests = checkpoint or self._checkpoint_config(key)
+            if source is None:
                 raise ValueError(
                     "checkpoint %r has no source to load from: it was attached as a built Agent "
                     "and is no longer resident; attach it again, or register a path or repo" % key
                 )
-            repo, sub = _split(self.models[key])
+            repo, sub = _split(source)
             kwargs = {"device": self.device, "token": self.token, "subfolder": sub}
             # A None or blank entry in `revisions` is "no pin of its own", so the checkpoint
             # inherits `revision`. Reading it as a pin of nothing dropped the caller's `revision`
             # and handed that one checkpoint to `$LAYA_REVISION` instead, which is the opposite of
             # what asking for a pin means.
-            model_revision = _revision_pin(self.revisions.get(key)) or _revision_pin(self.revision)
+            model_revision = _revision_pin(revision) or _revision_pin(self.revision)
             if model_revision is not None:
                 kwargs["revision"] = model_revision
             # Safe to merge last for the names above, which `agent_kwargs` refuses -- but not for
             # `expected_sha256`, which is deliberately reachable through `agent_kwargs` and is
             # therefore merged with this checkpoint's entry rather than replaced by it.
             kwargs.update(self.agent_kwargs)
-            expected = _merge_expected_digests(
-                kwargs.pop("expected_sha256", None), _digest_entry(self.sha256_digests, key)
-            )
+            expected = _merge_expected_digests(kwargs.pop("expected_sha256", None), digests)
             if expected is not None:
                 kwargs["expected_sha256"] = expected
         return Agent(repo, **kwargs)
@@ -1405,25 +1438,27 @@ class Router(HookRegistry):
                 self.load(n)
         return self
 
+    def _drop_locked(self, key: str) -> List[str]:
+        agent = self._agents.pop(key, None)
+        if key in self._order:
+            self._order.remove(key)
+        freed = [key] if agent is not None else []
+        del agent
+        gc.collect()
+        from .agent import clear_cache
+
+        clear_cache()
+        return freed
+
     def _unload_key(self, key: str) -> List[str]:
-        """`unload` for a canonical key that may already be gone from `models`; returns what it freed."""
-        freed: List[str] = []
         while True:
             with self._lock:
                 inflight = self._loading.get(key)
-                if inflight is None:
-                    agent = self._agents.pop(key, None)
-                    if key in self._order:
-                        self._order.remove(key)
-                    freed = [key] if agent is not None else []
-                    del agent
-                    gc.collect()
-                    from .agent import clear_cache
-
-                    clear_cache()
-                    break
+                if inflight is None or inflight.retired:
+                    return self._drop_locked(key)
             inflight.done.wait()
-        return freed
+            if inflight.retired:
+                return []
 
     def unload(self, name: Optional[str] = None):
         """Free one model, or all of them."""
@@ -1436,8 +1471,10 @@ class Router(HookRegistry):
         else:
             while True:
                 with self._lock:
-                    inflights = list(self._loading.values())
-                    if not inflights:
+                    # A completed build holds its Agent for joining callers. Keep only its
+                    # event here so unload can release the last reference before on_evict.
+                    pending = [build.done for build in self._loading.values()]
+                    if not pending:
                         freed = list(self._order)
                         self._agents.clear()
                         self._order.clear()
@@ -1446,8 +1483,8 @@ class Router(HookRegistry):
 
                         clear_cache()
                         break
-                for inflight in inflights:
-                    inflight.done.wait()
+                for done in pending:
+                    done.wait()
 
         self._dispatch_lifecycle("on_evict", freed)
 
