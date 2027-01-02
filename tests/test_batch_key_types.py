@@ -1,4 +1,8 @@
-"""Batch grouping must preserve the Python types exposed in public answers."""
+"""Batch grouping must preserve the Python types exposed in public answers.
+
+Upstream v0.7.2 fixes this itself (`_question_key_types` in `laya/router.py`); these cases stay
+as regressions for question IDs and choice labels, the keys answers return.
+"""
 
 from copy import deepcopy
 
@@ -95,16 +99,3 @@ def test_equal_schemas_still_batch_and_option_order_stays_significant():
     expected = [typed_answers(router.predict(**item)) for item in requests]
     assert [typed_answers(result) for result in router.predict_batch(requests)] == expected
     assert [states for states, _ in agent.batches] == [["0", "1"], ["2"]]
-
-
-def test_nested_instruction_key_types_do_not_share_a_batch():
-    router = Router()
-    agent = LabelAgent()
-    router.attach("english", agent)
-    requests = []
-    for key in (1, "1"):
-        schema = question()
-        schema["q"]["instructions"] = [{key: "Choose"}]
-        requests.append({"state": "s", "questions": schema, "model": "english"})
-    router.predict_batch(requests)
-    assert len(agent.batches) == 2

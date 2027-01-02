@@ -1,4 +1,4 @@
-"""Host prediction methods ported from official Laya v0.7.1.
+"""Host prediction methods ported from official Laya v0.7.2.
 
 MLX adaptation is restricted to tensor execution and resource cleanup.
 """

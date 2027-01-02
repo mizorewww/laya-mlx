@@ -456,6 +456,24 @@ def _print_deltas(deltas: Dict[str, Dict[str, Any]]) -> None:
         )
 
 
+def _confidence_sources(cases: Any, include_unpaired: bool) -> Dict[str, set]:
+    """Only mean_confidence includes answers without a correctness label."""
+    sources = {}
+    if not isinstance(cases, list):
+        return sources
+    for case in cases:
+        if not isinstance(case, dict) or (not include_unpaired and case.get("correct") is None):
+            continue
+        answer = case.get("answer")
+        if not isinstance(answer, dict) or answer.get("type") not in ("choice", "score"):
+            continue
+        for field in ("answer_confidence", "confidence"):
+            if evals._numeric_confidence(answer.get(field)):
+                sources.setdefault(answer["type"], set()).add(field)
+                break
+    return sources
+
+
 def _comparability_failure(report: evals.EvalReport, baseline: Dict[str, Any]) -> Optional[str]:
     """The refusal to compare two runs that are not the same measurement, as one failure line.
 
@@ -466,9 +484,23 @@ def _comparability_failure(report: evals.EvalReport, baseline: Dict[str, Any]) -
     an incomparable pair is not a pass.
     """
     ok, reasons = report.comparable_to(baseline)
-    if ok:
-        return None
-    return "baseline is not comparable: " + "; ".join(reasons)
+    if not ok:
+        return "baseline is not comparable: " + "; ".join(reasons)
+
+    shared = report.overall.keys() & baseline.get("overall", {}).keys()
+    mean = "mean_confidence" in shared
+    if mean or any(evals.is_confidence_metric(name) for name in shared):
+        before = _confidence_sources(baseline.get("cases"), mean)
+        after = _confidence_sources(report.cases, mean)
+        for kind in sorted(before.keys() & after.keys()):
+            if before[kind] != after[kind]:
+                print(
+                    "laya-evals: warning: %s confidence source changed from %s to %s; "
+                    "confidence metrics may use different scales"
+                    % (kind, ", ".join(sorted(before[kind])), ", ".join(sorted(after[kind]))),
+                    file=sys.stderr,
+                )
+    return None
 
 
 def _cmd_validate(args) -> int:
@@ -584,6 +616,8 @@ def _cmd_run(args) -> int:
     revisions = getattr(router, "loaded_revisions", {})
     report.config = dict(report.config, revisions=revisions)
 
+    for warning in evals._label_warnings(report.cases):
+        print("laya-evals: warning: " + warning, file=sys.stderr)
     if extra:
         _warn_no_value(extra, report)
 

@@ -3,6 +3,29 @@
 Each release names the upstream [Laya](https://github.com/NandhaKishorM/laya) revision whose host
 behavior it follows. Detailed records live in [docs/](docs/README.md).
 
+## 0.15.0 — 2027-01-02
+
+Follows upstream **v0.7.2** (`15546aa3`). [Compatibility record](docs/UPSTREAM.md).
+
+- **Forwarded emails keep their message:** `clean_email_body` no longer cuts at a quote header
+  with nothing of the sender's own above it. A forward (Gmail, Outlook, Apple Mail's new
+  `Begin forwarded message:`, Thunderbird's header block) or a reply written under the quote now
+  keeps the request that follows the header, and still cuts the history below it.
+- **Calibration records follow the caller's option order:** `records_from_labeled` un-permutes
+  the logits of a question asked with `option_order`, so they line up with its `targets` row.
+- **`Router.predict_batch` keeps typed keys apart upstream too:** requests whose question IDs or
+  choice labels differ only in Python type (`1` and `"1"`) are scored in separate groups by
+  upstream's `_question_key_types`. This package's deliberate divergence for the same defect is
+  replaced by upstream's version; `_question_schema` is upstream's JSON string again.
+- **Evaluation fixes:** `questions_fingerprint` tells a non-string choice key from its JSON round
+  trip; `evaluate` batches rows with mixed-type question or choice keys only with identical
+  schemas instead of raising or merging them; a tag repeated on one example counts it once in
+  the tag slice; reports and `laya-mlx-evals run` warn when a built-in metric skipped labels of
+  the wrong kind; `laya-mlx-evals compare` warns (without changing the verdict) when the
+  confidence field behind a confidence metric changed between the two reports.
+- Upstream's other v0.7.2 changes are `laya.vega` language detection, CI, and the TypeScript,
+  Java, Go, Rust and .NET SDKs, none of which this package ships.
+
 ## 0.14.0 — 2026-12-29
 
 Follows upstream **v0.7.1** (`ea0e4d3c`). [Compatibility record](docs/UPSTREAM.md).

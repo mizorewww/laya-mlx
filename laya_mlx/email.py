@@ -31,6 +31,7 @@ _QUOTE_HEADERS = [
         r"^\s*-{2,}\s*(Mensagem (original|encaminhada)|Mensaje (original|reenviado)|Message d'origine)\s*-{2,}",
         re.I,
     ),
+    re.compile(r"^\s*Begin forwarded message:\s*$", re.I),
     re.compile(r"^\s*_{8,}\s*$"),
     # `From:` opens ordinary prose too ("From: my side the integration works, but please
     # refund..."), and a reply header always carries the sender, so the header is only
@@ -64,6 +65,14 @@ _HEADER_FROM_NAME = re.compile(r"^\s*(De|From)\s*:\s+\S", re.I)
 _HEADER_NEXT = re.compile(
     r"^\s*(Enviad[oa]( em| el)?:\s|Envoy[ée]( le)?\s*:\s|Sent:\s|(Data|Fecha|Date):\s.*\d{4})", re.I
 )
+# A line of the header block itself (`Subject: ...`). Thunderbird writes it above `From:`.
+_HEADER_FIELD = re.compile(r"^\s*[^\s:]{1,20}\s*:")
+
+
+def _is_quote_header(line: str) -> bool:
+    return any(p.match(line) for p in _QUOTE_HEADERS)
+
+
 # A closing's name starts with a letter that is not lowercase: capitalised in any script
 # (`Łukasz`, `Дмитрий`) or caseless (`山田`). `re` cannot say "not a lowercase letter in any
 # script" -- a class has to list ranges, and `[^\W\d_a-zß-öø-ÿ]` stops at Latin-1, so
@@ -266,22 +275,34 @@ def clean_email_body(body: str, max_chars: int = 3000) -> str:
         text = text[:max_chars * 4]  # fmt: skip
     lines = []
     src = text.split("\n")
+    # A header cuts only below text of its own. A forward, or a reply written under the quote,
+    # opens with the header, and there the message is what follows it.
+    own_text = in_header = False
     for i, line in enumerate(src):
-        if any(p.match(line) for p in _QUOTE_HEADERS) and lines:
-            break
-        if (
-            lines
-            and _HEADER_FROM_NAME.match(line)
-            and i + 1 < len(src)
-            and _HEADER_NEXT.match(src[i + 1])
-        ):
-            break
-        if _ATTRIBUTION_TAIL.match(line) and lines:
-            if _ATTRIBUTION_HEAD.match(lines[-1]):
-                lines.pop()
-            break
-        if line.lstrip().startswith(">"):
+        following = src[i + 1] if i + 1 < len(src) else ""
+        header = _is_quote_header(line) or (
+            _HEADER_FROM_NAME.match(line) and _HEADER_NEXT.match(following)
+        )
+        tail = not header and _ATTRIBUTION_TAIL.match(line)
+        # the head of a wrapped attribution, not a sentence above a whole one
+        head = (
+            not own_text
+            and _ATTRIBUTION_HEAD.match(line)
+            and _ATTRIBUTION_TAIL.match(following)
+            and not _is_quote_header(following)
+        )
+        if header or tail or head:
+            if own_text:
+                if tail and _ATTRIBUTION_HEAD.match(lines[-1]):
+                    lines.pop()
+                break
+            in_header = True
+        elif line.lstrip().startswith(">"):
             continue
+        elif not line.strip():
+            in_header = False
+        elif not (in_header and _HEADER_FIELD.match(line)):
+            own_text = True
         lines.append(line.rstrip())
     cut = len(lines)
     for i in range(max(1, min(int(len(lines) * 0.6), len(lines) - 8)), len(lines)):
