@@ -398,6 +398,16 @@ def questions_fingerprint(dataset: "Dataset") -> str:
                 "labels": body.get("labels"),
                 "criteria": body.get("criteria"),
             }
+            criteria = body.get("criteria")
+            if (
+                body.get("type") == "choice"
+                and isinstance(criteria, dict)
+                and any(not isinstance(key, str) for key in criteria)
+            ):
+                # JSON object keys turn 1 into "1", but the runner returns the original key.
+                # Use ordered pairs only here so ordinary JSON questions keep their old digest.
+                hashed["criteria_items"] = list(criteria.items())
+                del hashed["criteria"]
             if "option_order" in body:
                 schemas.add(_canonical(dict(hashed, option_order=body["option_order"])))
             else:
@@ -545,6 +555,11 @@ def default_evaluators() -> List[Evaluator]:
     return [factory() for factory in DEFAULT_EVALUATORS]
 
 
+def _numeric_confidence(value: Any) -> bool:
+    # A JSON boolean must not mask the next numeric fallback.
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _answer_confidence(answer: Dict[str, Any]) -> Optional[float]:
     """The column the calibration metrics read: `answer_confidence` when the answer carries one.
 
@@ -574,10 +589,10 @@ def _answer_confidence(answer: Dict[str, Any]) -> Optional[float]:
     # `confidence` fallback below. A yes/no flag is not a probability, so it is skipped exactly
     # like an absent or non-numeric field -- the same exclusion `confidence.py` and the schema
     # guards apply to every other caller-supplied probability.
-    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool):
+    if _numeric_confidence(confidence):
         return float(confidence)
     confidence = answer.get("confidence")
-    if isinstance(confidence, (int, float)) and not isinstance(confidence, bool):
+    if _numeric_confidence(confidence):
         return float(confidence)
     if answer.get("type") == "noul":
         p = float(answer.get("noul", 0.0))
@@ -906,6 +921,27 @@ def _answered_model(result: Any) -> Optional[Any]:
     return result.get("model")
 
 
+def _label_warnings(cases: Sequence[Dict[str, Any]]) -> Iterable[str]:
+    """Count only answers of the matching type, and only metrics the caller ran."""
+    for kind, metric, expected in (
+        ("choice", ChoiceAccuracy.name, "a string"),
+        ("noul", NoulAccuracy.name, "true or false"),
+        ("score", ScoreMAE.name, "a number"),
+    ):
+        total = scored = 0
+        for case in cases:
+            scores = case.get("scores") or {}
+            if metric in scores and (case.get("answer") or {}).get("type") == kind:
+                total += 1
+                if scores[metric] is not None:
+                    scored += 1
+        if scored < total:
+            yield (
+                "%s scored %d of %d %s for %s answers. Each expected value should be %s."
+                % (metric, scored, total, "label" if total == 1 else "labels", kind, expected)
+            )
+
+
 def _markdown_cell(value: Any) -> str:
     """One slice label, written as a Markdown table cell rather than as table syntax.
 
@@ -950,6 +986,8 @@ class EvalReport:
         lines = ["| metric | value |", "|---|---|"]
         for name in sorted(self.overall):
             lines.append("| %s | %.4f |" % (name, self.overall[name]))
+        for warning in _label_warnings(self.cases):
+            lines.extend(["", "**Warning** " + warning])
         for dimension in sorted(self.slices):
             lines.append("")
             lines.append("### by %s" % dimension)
@@ -1110,7 +1148,8 @@ def _group_cases(cases: Sequence[Dict[str, Any]], key: str) -> Dict[str, List[Di
     groups: Dict[str, List[Dict[str, Any]]] = {}
     for case in cases:
         if key == "tag":
-            values = case.get("tags") or []
+            # A tag selects the answer once, just as it does for the slice gate's min_count.
+            values = dict.fromkeys(str(tag) for tag in (case.get("tags") or ()))
         else:
             value = case.get(key)
             values = [] if value is None else [value]
@@ -1170,6 +1209,20 @@ def _aggregate(
 # one dict per request, the form `route_batch` and the `laya-evals` CLI document.
 _BATCH_STATES = "states"
 _BATCH_REQUESTS = "requests"
+
+
+def _chunk_signature(questions: Dict[str, Any], folded: bool) -> tuple:
+    # JSON turns the choice key 1 into "1", and sorting a mix of the two raises.
+    # Keep the original order and key types for Python-only schemas. Ordinary
+    # string keys still use the per-runner ordering rule below.
+    keys = []
+    for qid, question in questions.items():
+        criteria = question.get("criteria") if isinstance(question, dict) else None
+        labels = tuple(map(type, criteria)) if isinstance(criteria, dict) else ()
+        keys.append((type(qid), labels))
+    if any(qid is not str or any(t is not str for t in labels) for qid, labels in keys):
+        return _canonical(questions), tuple(keys)
+    return json.dumps(dict(sorted(questions.items())), sort_keys=folded, default=str), ()
 
 
 def _batch_form(runner: Any) -> Optional[str]:
@@ -1406,10 +1459,7 @@ def evaluate(
     # and never correctness, because each request carries its own `questions`. A list-valued
     # `criteria` is positional on both paths, and `sort_keys` leaves lists alone.
     folded = batch_form == _BATCH_REQUESTS
-    chunk_signatures = [
-        json.dumps(dict(sorted((example.questions or {}).items())), sort_keys=folded, default=str)
-        for example in examples
-    ]
+    chunk_signatures = [_chunk_signature(example.questions or {}, folded) for example in examples]
     # The chunk shape travels with the calls that have one: a chunk of a single example is a plain
     # `predict`, which has no batch to reorder, and an off control is not sent at all.
     shape = (

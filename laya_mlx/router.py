@@ -281,23 +281,28 @@ def match_typed_decisions_workflow(questions: Dict[str, Any]) -> Optional[str]:
 
 
 def _question_schema(questions: Dict[str, Any]) -> str:
-    """Order- and type-sensitive signature for sharing forward passes.
+    """Order-sensitive signature of a question schema, for sharing forward passes.
 
-    JSON object keys lose their Python types: 1 and "1" both become "1". Those types
-    survive in public question IDs and choice answers, so encode dictionaries as ordered
-    pairs with typed keys before serializing. Tag containers too, so a caller's list cannot
-    collide with an encoded dictionary. Keep insertion order at every nesting level because
-    option order is positional in render_options.
+    sort_keys=False keeps insertion order significant at every nesting level, because
+    option order is positional in render_options. default=str matches render_criterion's
+    tolerance, so schemas that render identically still share a group.
     """
+    return json.dumps(questions, sort_keys=False, ensure_ascii=False, default=str)
 
-    def typed(value):
-        if isinstance(value, dict):
-            return ("dict", [(typed(key), typed(item)) for key, item in value.items()])
-        if isinstance(value, (list, tuple)):
-            return (type(value).__name__, [typed(item) for item in value])
-        return (type(value).__name__, value)
 
-    return json.dumps(typed(questions), ensure_ascii=False, default=str)
+def _question_key_types(questions: Dict[str, Any]) -> tuple:
+    """Keep Python types local to batching. Other SDKs record _question_schema as a JSON string."""
+    if not isinstance(questions, dict):
+        return ()
+    key_types = []
+    for qid, question in questions.items():
+        labels = ()
+        if isinstance(question, dict) and question.get("type") == "choice":
+            criteria = question.get("criteria")
+            if isinstance(criteria, (dict, list)):
+                labels = tuple(map(type, criteria))
+        key_types.append((type(qid), labels))
+    return tuple(key_types)
 
 
 # Subtags that mean "the English checkpoint can read this". Routing needs one bit -- is this
@@ -2462,7 +2467,12 @@ class Router(HookRegistry):
                     if ctx.questions is last_questions:
                         schema = last_schema
                     else:
-                        schema = _question_schema(ctx.questions)
+                        # JSON object keys collapse 1 and "1", but the decoder returns the original
+                        # question ids and labels from the first request in the group.
+                        schema = (
+                            _question_schema(ctx.questions),
+                            _question_key_types(ctx.questions),
+                        )
                         last_questions = ctx.questions
                         last_schema = schema
                     for group in question_groups:

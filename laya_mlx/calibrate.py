@@ -43,6 +43,7 @@ from .common import (
     ece_score,
     temp_bucket,
     temperature_rejected,
+    unpermute_probs,
     warn_unreachable_temperature_buckets,
 )
 
@@ -680,6 +681,8 @@ def records_from_labeled(agent, pairs: Sequence) -> List[Record]:
     Logits are the raw rows `_decode_answers` scales, not the probabilities it returns.
     `_encode_state` builds one state's items, `_forward` runs them, and `_option_logits`
     slices each question to the same marker width `_decode_answers` divides by temperature.
+    A question's `targets` row, and the logits recorded for it, are in the order its options are
+    written in, whatever `option_order` showed the model.
     No Hub download and no `model.safetensors` write. Tests stay weight-free by passing
     synthetic records to `fit_temperature_map` instead of calling this.
     """
@@ -704,7 +707,8 @@ def records_from_labeled(agent, pairs: Sequence) -> List[Record]:
         for j, qid in enumerate(ids):
             k = len(items[j]["markers"])
             qt = int(items[j]["qtype"])
-            records.append((qt, _vec(rows[j]), _vec(targets[qid])[:k], k))
+            row = unpermute_probs(_vec(rows[j]), internal[qid].get("option_order"))
+            records.append((qt, row, _vec(targets[qid])[:k], k))
     return records
 
 

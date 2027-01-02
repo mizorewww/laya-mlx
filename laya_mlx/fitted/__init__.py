@@ -1,6 +1,6 @@
 """Fitted heads that ship with laya, and the routing that sends each question to one.
 
-Ported from upstream laya 0.7.1. This MLX distribution has no vegaml engine, so it ships the
+Ported from upstream laya 0.7.2. This MLX distribution has no vegaml engine, so it ships the
 catalogue (``data/index.json``: every policy's question sheet, how it was fitted and what it
 scored) and the matching and routing that read it, but not the folded head matrices:
 :class:`FittedQuestion` and :func:`heads_for` raise ``ValueError`` naming official laya. A

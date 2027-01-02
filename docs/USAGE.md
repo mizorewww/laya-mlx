@@ -98,8 +98,8 @@ result = agent.predict(
 - **Validation:** empty instructions, null score levels and a `None` state raise, and the error
   names the question. Non-string instructions keep their Unicode.
 - **Batches and long text:** `predict_batch` groups requests with identical question schemas
-  into shared forward passes. Grouping keeps Python key types and option order, so integer `1`
-  and string `"1"` stay distinct. Long-document scanning follows upstream windowing and
+  into shared forward passes. Grouping keeps option order and the Python types of question IDs
+  and choice labels, so integer `1` and string `"1"` stay distinct. Long-document scanning follows upstream windowing and
   attribution rules.
 - **Structured decisions:** the `structured` extra adds Pydantic schemas for typed answers.
 
@@ -312,8 +312,8 @@ weights, so FP32 raises arithmetic precision, not weight precision.
 ## Upstream compatibility
 
 Host behavior (prompts, validation, routing, calibration, evaluation, HTTP/MCP and integrations)
-follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) v0.7.1
-(`ea0e4d3c9a319372534542f9f66cae4b3a1a23c9`). The 368-entry public API audit has no
+follows [NandhaKishorM/laya](https://github.com/NandhaKishorM/laya) v0.7.2
+(`15546aa3ef325fce31a319b7169f49b3bfb6047e`). The 368-entry public API audit has no
 unclassified differences ([audit](UPSTREAM_API_AUDIT.json)).
 
 Native boundaries:
